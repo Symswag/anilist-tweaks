@@ -26,6 +26,7 @@
     function initAnilistScript(SUPABASE_URL, SUPABASE_ANON_KEY, TABLE_NAME, ANILIST_USERNAME, NOTIFICATION_LIST_NAME, LISTS_CONFIG) {
         let lastPathname = location.pathname;
         let cachedCompletionDate = null;
+        let cachedNextAiring = null;
         let hasFetchedForCurrentMedia = false;
         let isFetchingSingle = false;
 
@@ -223,6 +224,7 @@
                 const data = await window.anilistApi.getAnimeData(mediaId, ANILIST_USERNAME);
 
                 cachedRewatchCount = data?.mediaList?.repeat || 0;
+                cachedNextAiring = data?.media?.nextAiringEpisode || null;
 
                 const media = data?.media;
                 if (media) {
@@ -243,6 +245,7 @@
                 }
             } catch (err) {
                 cachedRewatchCount = 0;
+                cachedNextAiring = null;
             } finally {
                 hasFetchedAnilistData = true;
                 isFetchingAnilistData = false;
@@ -493,11 +496,12 @@
             }
         }
 
-        function dateGapToday(date) {
+        function dateGapToday(date, invert = false) {
             if(!date) return;
             const dTargetClean = new Date(date); dTargetClean.setHours(0, 0, 0, 0);
             const dTodayClean = new Date(); dTodayClean.setHours(0, 0, 0, 0);
-            return Math.round((dTodayClean - dTargetClean) / (1000 * 60 * 60 * 24));
+            const gap = Math.round((dTodayClean - dTargetClean) / (1000 * 60 * 60 * 24));
+            return invert ? -gap : gap;
         }
 
         // ==========================================
@@ -681,6 +685,23 @@
                         statusBadge.innerHTML = `<svg style="width: 16px; height: 16px; margin-right: 8px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg> <span style="display: inline-block; line-height: 1;">${status.value}</span>`;
                     }
                     line1Badges.appendChild(statusBadge);
+                }
+                // 1.1 Badge Temps restant avant la fin de l'anime (si en cours)
+                if (status && status.value.toLowerCase().includes('releasing') && cachedNextAiring) { 
+                    const nbEpisodes = getSidebarDataValue('Episodes') ? getSidebarDataValue('Episodes').value : 12;
+                    const daysCountUntilEnd = (nbEpisodes - cachedNextAiring?.episode) * 7 + Math.ceil(cachedNextAiring?.timeUntilAiring / 3600 / 24);
+                    const daysCount = dateGapToday(daysCountUntilEnd ? new Date(Date.now() + daysCountUntilEnd * 24 * 60 * 60 * 1000) : null, true);
+                    const remainingBadge = document.createElement('div');
+                    remainingBadge.style.display = 'inline-flex';
+                    remainingBadge.style.alignItems = 'center';
+                    remainingBadge.style.padding = '8px 16px';
+                    remainingBadge.style.borderRadius = '6px';
+                    remainingBadge.style.fontSize = '1.3rem';
+                    remainingBadge.style.fontWeight = '600';
+                    remainingBadge.style.backgroundColor = 'rgba(255, 152, 0, 0.1)';
+                    remainingBadge.style.color = '#ff9800';
+                    remainingBadge.innerHTML = `<svg style="width: 16px; height: 16px; margin-right: 8px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg> <span style="display: inline-block; line-height: 1;">${daysCount} jour${daysCount > 1 ? 's' : ''} avant la fin</span>`;
+                    line1Badges.appendChild(remainingBadge);
                 }
 
                 // 2. Badge Year & Season avec couleur dynamique
