@@ -302,19 +302,27 @@ span.release-status.custom-list-dot {
     transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .at-quick-editor.is-expanded .qe-wrapper { grid-template-rows: 1fr; }
-.at-quick-editor .qe-content { overflow: hidden; }
+/* min-width: 0 : sans ça, l'élément de grille prend la largeur de la plus longue option des selects et déborde */
+.at-quick-editor .qe-content { overflow: hidden; min-width: 0; }
 .at-quick-editor .qe-inner { padding-top: 12px; }
 
-.at-quick-editor .qe-field { margin-bottom: 10px; }
+.at-quick-editor .qe-field { margin-bottom: 10px; min-width: 0; }
 .at-quick-editor .qe-label { display: block; margin-bottom: 4px; font-size: 1.1rem; font-weight: 600; color: #9fadbd; }
 .at-quick-editor .qe-input {
-    width: 100%; box-sizing: border-box;
-    padding: 6px 10px;
-    background: #11161d; color: #edf1f5;
+    display: block;
+    width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+    height: 32px; margin: 0;
+    padding: 0 28px 0 10px;
+    background: #11161d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239fadbd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+    color: #edf1f5;
     border: 1px solid #2e3c4e; border-radius: 4px;
-    font-size: 1.2rem;
+    font-size: 1.2rem; line-height: 30px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    -webkit-appearance: none; appearance: none;
     outline: none; cursor: pointer;
 }
+.at-quick-editor .qe-input:focus { border-color: #3db4f2; }
+.at-quick-editor .qe-input option { background: #11161d; color: #edf1f5; }
 
 .at-quick-editor .qe-progress { display: flex; align-items: stretch; }
 .at-quick-editor .qe-prog-btn {
