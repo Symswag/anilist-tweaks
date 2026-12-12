@@ -66,4 +66,4 @@ Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/con
 - Syntaxe : `node --check <fichier>` sur chaque JS modifié.
 - Le manifest doit rester un JSON valide, et chaque chemin de fichier qu'il déclare doit exister.
 - Test réel : recharger l'extension dans `chrome://extensions` (mode développeur, « Charger l'extension non empaquetée »), puis vérifier une fiche anime, `/user/<pseudo>/animelist`, la page de profil et un épisode sur un site de streaming pris en charge.
-- Augmenter `version` dans `manifest.json` à chaque version publiée.
+- Augmenter `version` dans `manifest.json` avant chaque push : le patch pour un correctif ou une retouche (7.1.0 → 7.1.1), le mineur pour une nouvelle fonctionnalité (7.1.0 → 7.2.0), le majeur pour une refonte. La mention de version (`(vX.Y.Z)`) peut figurer dans le message du dernier commit poussé.
