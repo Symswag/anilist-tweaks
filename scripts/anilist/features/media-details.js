@@ -127,13 +127,40 @@
         return document.querySelector('.relations.small') || document.querySelector('.relations');
     }
 
+    const DETAILS_ID = 'custom-details-wrapper';
+
+    // Mise en page mobile d'AniList (la sidebar passe au-dessus du contenu)
+    const MOBILE_QUERY = window.matchMedia('(max-width: 760px)');
+
+    /**
+     * Place le bloc : sous l'éditeur rapide en mobile (s'il est affiché),
+     * sinon juste au-dessus des relations. Idempotent.
+     */
+    function placeDetails(element, relations = getRelationsBlock()) {
+        const quickEditor = document.getElementById('custom-quick-editor');
+        if (MOBILE_QUERY.matches && quickEditor) {
+            if (quickEditor.nextElementSibling !== element) quickEditor.after(element);
+        } else if (relations && relations.previousElementSibling !== element) {
+            relations.before(element);
+        }
+    }
+
+    function replaceDetails() {
+        const element = document.getElementById(DETAILS_ID);
+        if (element) placeDetails(element);
+    }
+
     (AT.features ??= []).push({
         name: 'media-details',
         init(config) {
+            // L'éditeur rapide peut finir de charger après ce bloc, et l'écran peut changer de taille
+            AT.router.register(replaceDetails);
+            MOBILE_QUERY.addEventListener('change', replaceDetails);
+
             const supabase = AT.supabaseApi.createClient(config);
 
             AT.router.registerMediaBlock({
-                id: 'custom-details-wrapper',
+                id: DETAILS_ID,
                 getTarget: getRelationsBlock,
                 build: async ({ mediaId }) => {
                     const [media, completionDate] = await Promise.all([
@@ -154,7 +181,7 @@
                     if (genres.length) wrapper.append(section('Genres', buildGenreBadges(genres)));
                     return wrapper;
                 },
-                insert: (element, relations) => relations.before(element)
+                insert: placeDetails
             });
         }
     });
