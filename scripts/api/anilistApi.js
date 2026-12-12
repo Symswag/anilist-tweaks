@@ -1,53 +1,38 @@
 /* ==========================================================================
-   ANILIST API MODULE (Exécuté via content_scripts)
+   MODULE API ANILIST (GraphQL)
+   Toutes les requêtes et mutations AniList passent par ce fichier.
+   Utilisé par les content scripts et par le popup.
    ========================================================================== */
 
 (function () {
     'use strict';
 
-    // Cache mémoire global pour les promesses (dédoublonnage des requêtes)
-    const apiCache = new Map();
+    const AT = (globalThis.AT ??= {});
+    if (AT.anilistApi) return;
 
-    const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
-    const anilistUserId  = chrome.storage.sync.get('anilistUserId');
+    const ENDPOINT = 'https://graphql.anilist.co';
 
     /* ==========================================================================
-        1. QUERIES GRAPHQL OPTIMISÉES & REGROUPÉES
-        ========================================================================== */
+       1. REQUÊTES GRAPHQL
+       ========================================================================== */
 
-    // Requête 1: Page média + statut utilisateur connecté + options Viewer + utilisateur secondaire
-    const ANIME_PAGE_QUERY = `
-    query isExpanded($mediaId: Int) {
-        Viewer {
-            id
-            mediaListOptions {
-                animeList {
-                    customLists
-                    sectionOrder
-                }
-            }
-        }
+    // Média (public) + entrée de liste de l'utilisateur connecté (null si non connecté)
+    const MEDIA_QUERY = `
+    query ($mediaId: Int) {
         Media(id: $mediaId) {
             id
             idMal
+            type
             episodes
             status
-            title {
-                userPreferred
-                romaji
-                english
-            }
-            coverImage {
-                large
-                medium
-            }
-            nextAiringEpisode {
-                episode
-                timeUntilAiring
-                airingAt
-            }
+            averageScore
             season
             seasonYear
+            genres
+            title { userPreferred romaji english native }
+            coverImage { large medium }
+            externalLinks { url site }
+            nextAiringEpisode { episode timeUntilAiring airingAt }
             mediaListEntry {
                 id
                 status
@@ -57,12 +42,27 @@
                 customLists
             }
         }
-    }
-    `;
+    }`;
 
-    // Requête 2: Profil Utilisateur + Flux d'activités (Exécuté en un seul appel)
-    const ACTIVITIES_QUERY = `
-    query GetUserActivities($userId: Int) {
+    // Utilisateur connecté (nécessite un token)
+    const VIEWER_QUERY = `
+    query {
+        Viewer {
+            id
+            name
+            mediaListOptions {
+                animeList { customLists sectionOrder }
+            }
+        }
+    }`;
+
+    const USER_ID_QUERY = `
+    query ($userName: String) {
+        User(name: $userName) { id }
+    }`;
+
+    const LIST_ACTIVITIES_QUERY = `
+    query ($userId: Int) {
         Page(page: 1, perPage: 15) {
             activities(userId: $userId, type: MEDIA_LIST, sort: ID_DESC) {
                 ... on ListActivity {
@@ -70,34 +70,14 @@
                     status
                     progress
                     createdAt
-                    media {
-                        id
-                        title {
-                        userPreferred
-                        }
-                    }
+                    media { id title { userPreferred } }
                 }
             }
         }
-    }
-    `;
+    }`;
 
-    // Requête 3: Utilisateur
-    const USER_QUERY = `
-    query GetUserActivities($userName: String) {
-        User(name: $userName) {
-            id
-            name
-            avatar {
-                medium
-            }
-        }
-    }
-    `;
-
-    // Requête 4: Collection complète d'un utilisateur
     const USER_COLLECTION_QUERY = `
-    query GetUserCollection($userName: String) {
+    query ($userName: String) {
         MediaListCollection(userName: $userName, type: ANIME) {
             lists {
                 name
@@ -112,176 +92,184 @@
                         idMal
                         status
                         episodes
-                        title {
-                            userPreferred
-                        }
-                        coverImage {
-                            medium
-                        }
-                        nextAiringEpisode {
-                            episode
-                            timeUntilAiring
-                        }
+                        title { userPreferred }
+                        coverImage { medium }
+                        nextAiringEpisode { episode timeUntilAiring airingAt }
                     }
                 }
             }
         }
-    }
-    `;
+    }`;
+
+    const SAVE_ENTRY_MUTATION = `
+    mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $scoreRaw: Int, $repeat: Int, $customLists: [String]) {
+        SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, scoreRaw: $scoreRaw, repeat: $repeat, customLists: $customLists) {
+            id
+            status
+            progress
+            score(format: POINT_100)
+            repeat
+            customLists
+        }
+    }`;
 
     /* ==========================================================================
-        2. FONCTION CORE DU FETCH API
-        ========================================================================== */
+       2. TOKEN & CACHE
+       ========================================================================== */
+
+    // Cache mémoire des promesses (dédoublonnage des requêtes simultanées)
+    const cache = new Map();
+    let tokenPromise = null;
+
+    function getToken() {
+        tokenPromise ??= chrome.storage.sync.get({ anilistToken: '' }).then(items => items.anilistToken || '');
+        return tokenPromise;
+    }
+
+    // Si le token change (connexion / déconnexion), on repart de zéro
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'sync' && changes.anilistToken) {
+            tokenPromise = null;
+            cache.clear();
+        }
+    });
+
+    /** Vide le cache (une clé, ou tout le cache et le token mémorisé). */
+    function clearCache(key = null) {
+        if (key) {
+            cache.delete(key);
+            return;
+        }
+        cache.clear();
+        tokenPromise = null;
+    }
+
+    /* ==========================================================================
+       3. EXÉCUTION GRAPHQL
+       ========================================================================== */
+
+    class AniListError extends Error {
+        constructor(message, status) {
+            super(message);
+            this.name = 'AniListError';
+            this.status = status;
+        }
+    }
+
+    async function rawRequest(query, variables, token) {
+        const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const response = await fetch(ENDPOINT, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ query, variables })
+        });
+
+        let json = null;
+        try { json = await response.json(); } catch { /* corps non JSON */ }
+
+        if (!response.ok || json?.errors) {
+            const message = json?.errors?.[0]?.message || `Erreur HTTP ${response.status}`;
+            throw new AniListError(message, response.status);
+        }
+        return json.data;
+    }
 
     /**
-     * Exécute une requête GraphQL vers AniList avec gestion de cache et d'en-tête Auth.
+     * Exécute une requête GraphQL.
+     * auth : 'optional' (token envoyé s'il existe, nouvel essai anonyme s'il est refusé),
+     *        'required' (erreur si pas de token) ou 'none'.
      */
-    async function executeGraphQL(query, variables = {}, cacheKey = null, token = null) {
-        // 1. Si une clé de cache est fournie et qu'une promesse existe déjà, on la renvoie
-        if (cacheKey && apiCache.has(cacheKey)) {
-            return apiCache.get(cacheKey);
-        }
+    function execute(query, variables = {}, { cacheKey = null, auth = 'optional' } = {}) {
+        if (cacheKey && cache.has(cacheKey)) return cache.get(cacheKey);
 
-        const fetchPromise = (async () => {
+        const promise = (async () => {
+            const token = auth === 'none' ? '' : await getToken();
+            if (auth === 'required' && !token) throw new AniListError('Aucun token AniList configuré.', 401);
+
             try {
-            const headers = {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-            };
-
-            // Si aucun token n'est passé explicitement, tenter de le lire depuis le chrome.storage
-            let authToken = token;
-            if (!authToken && typeof chrome !== 'undefined' && chrome.storage?.local) {
-                const stored = await chrome.storage.sync.get(['anilistToken']);
-                authToken = stored.anilistToken;
-            }
-
-            if (authToken) {
-                headers['Authorization'] = `Bearer ${authToken}`;
-            }
-
-            const response = await fetch(ANILIST_ENDPOINT, {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify({ query, variables })
-            });
-
-            const json = await response.json();
-
-            if (!response.ok || json.errors) {
-                console.error('[AniList API Error]', json.errors || response.statusText);
-                throw new Error(json.errors?.[0]?.message || `Erreur HTTP ${response.status}`);
-            }
-
-            return json.data;
-            } catch (error) {
-            // En cas d'erreur, supprimer du cache pour permettre une rétentative ultérieure
-            if (cacheKey) apiCache.delete(cacheKey);
-            throw error;
+                return await rawRequest(query, variables, token);
+            } catch (err) {
+                // Token expiré/invalide : on retente sans authentification pour les données publiques
+                const tokenRejected = err.status === 401 || /token/i.test(err.message);
+                if (auth === 'optional' && token && tokenRejected) {
+                    console.warn('[AniList API] Token refusé, nouvel essai anonyme.');
+                    return rawRequest(query, variables, '');
+                }
+                throw err;
             }
         })();
 
         if (cacheKey) {
-            apiCache.set(cacheKey, fetchPromise);
+            cache.set(cacheKey, promise);
+            // En cas d'échec, on libère le cache pour permettre une nouvelle tentative
+            promise.catch(() => cache.delete(cacheKey));
         }
-
-        return fetchPromise;
+        return promise;
     }
 
     /* ==========================================================================
-        3. MÉTHODES PUBLIQUES
-        ========================================================================== */
+       4. MÉTHODES PUBLIQUES
+       ========================================================================== */
 
-    /**
-     * Récupère toutes les données nécessaires sur un média (Média + Entry + Viewer + MediaList optionnel)
-     * @param {number|string} mediaId - L'ID AniList du média
-     * @param {string|null} targetUserName - Pseudo optionnel d'un autre utilisateur
-     */
-    async function getAnimeData(mediaId, targetUserName = null) {
-        const numericId = Number(mediaId);
-        if (!numericId) return null;
-
-        const cacheKey = `anime_${numericId}_${targetUserName || 'self'}`;
-
-        try {
-            const data = await executeGraphQL(ANIME_PAGE_QUERY, {
-                mediaId: numericId,
-                userName: targetUserName
-            }, cacheKey);
-
-            return {
-                viewer: data.Viewer,
-                media: data.Media,
-                mediaList: data.Media.mediaListEntry
-            };
-        } catch (err) {
-            console.error(`[AniList API] Erreur lors de la récupération de l'anime ${numericId}:`, err);
-            return null;
-        }
+    /** Données d'un média (+ entrée de liste du viewer si connecté). */
+    async function getMedia(mediaId, { fresh = false } = {}) {
+        const id = Number(mediaId);
+        if (!id) return null;
+        const cacheKey = `media_${id}`;
+        if (fresh) clearCache(cacheKey);
+        const data = await execute(MEDIA_QUERY, { mediaId: id }, { cacheKey });
+        return data?.Media || null;
     }
 
-    /**
-     * Récupère les activités d'un utilisateur
-     */
-    async function getUserAndActivities() {
-        if (!anilistUserId) return null;
-
-        const cacheKey = `user_activities_${anilistUserId}`;
-
-        try {
-            const data = await executeGraphQL(ACTIVITIES_QUERY, { userId : anilistUserId }, cacheKey);
-            return {
-                activities: data.Page?.activities || []
-            };
-        } catch (err) {
-            console.error(`[AniList API] Erreur activités pour ${userName}:`, err);
-            return null;
-        }
+    /** Profil de l'utilisateur connecté (nom + options de listes). */
+    async function getViewer() {
+        const data = await execute(VIEWER_QUERY, {}, { cacheKey: 'viewer', auth: 'required' });
+        return data?.Viewer || null;
     }
 
-    /**
-     * Récupère l'intégralité de la collection d'un utilisateur.
-     * @param {string} userName - Le pseudo AniList
-     */
-    async function getUserCollection(userName) {
+    async function getUserId(userName) {
         if (!userName) return null;
-
-        const cacheKey = `collection_${userName}`;
-
-        try {
-            const data = await executeGraphQL(USER_COLLECTION_QUERY, { userName }, cacheKey);
-            return data.MediaListCollection;
-        } catch (err) {
-            console.error(`[AniList API] Erreur collection pour ${userName}:`, err);
-            return null;
-        }
+        const data = await execute(USER_ID_QUERY, { userName }, { cacheKey: `user_${userName.toLowerCase()}`, auth: 'none' });
+        return data?.User?.id ?? null;
     }
 
-    /**
-     * Invalide tout ou partie du cache (ex: après une mutation GraphQL)
-     * @param {string|null} key - Clé spécifique à supprimer, ou réinitialise tout si null
-     */
-    function clearCache(key = null) {
-    if (key) {
-        apiCache.delete(key);
-    } else {
-        apiCache.clear();
-    }
+    /** Dernières activités de liste d'un utilisateur (jamais mises en cache). */
+    async function getRecentListActivities(userId) {
+        if (!userId) return [];
+        const data = await execute(LIST_ACTIVITIES_QUERY, { userId }, { auth: 'none' });
+        return (data?.Page?.activities || []).filter(Boolean);
     }
 
-    /* ==========================================================================
-        4. EXPOSITION AU SCOPE GLOBAL DU CONTENT SCRIPT
-    ========================================================================== */
+    /** Collection complète (listes) d'un utilisateur. */
+    async function getUserCollection(userName, { fresh = false } = {}) {
+        if (!userName) return null;
+        const cacheKey = `collection_${userName.toLowerCase()}`;
+        if (fresh) clearCache(cacheKey);
+        const data = await execute(USER_COLLECTION_QUERY, { userName }, { cacheKey });
+        return data?.MediaListCollection || null;
+    }
 
-    window.anilistApi = {
-        getAnimeData,
-        getUserAndActivities,
+    /** Crée / met à jour l'entrée de liste d'un média (nécessite un token). */
+    async function saveMediaListEntry(mediaId, payload) {
+        const data = await execute(
+            SAVE_ENTRY_MUTATION,
+            { mediaId: Number(mediaId), ...payload },
+            { auth: 'required' }
+        );
+        // Les données en cache de ce média ne sont plus à jour
+        clearCache(`media_${Number(mediaId)}`);
+        return data?.SaveMediaListEntry || null;
+    }
+
+    AT.anilistApi = {
+        getMedia,
+        getViewer,
+        getUserId,
+        getRecentListActivities,
         getUserCollection,
+        saveMediaListEntry,
         clearCache
     };
-
-    console.log("AnilistApi Loaded");
-
-    // Rétrocompatibilité ou accès direct si souhaité
-    // window.getAnimeData = getAnimeData;
 })();

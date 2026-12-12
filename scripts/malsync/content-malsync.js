@@ -1,82 +1,85 @@
-(function() {
+/* ==========================================================================
+   MALSYNC AUTO (exécuté sur <all_urls>)
+   Valide automatiquement les pop-ups "flash" de MAL-Sync après un délai.
+   ========================================================================== */
+
+(function () {
     'use strict';
 
-    // =========================================================================
-    // 1. MODULE MALSYNC AUTO (Exécuté sur <all_urls>)
-    // =========================================================================
-    let msConfig = { start: true, finish: true, rewatch_start: false, rewatch_finish: false, delay: 3, score: 10 };
+    const AT = globalThis.AT;
+    if (!AT || AT.malsyncStarted) return;
+    AT.malsyncStarted = true;
+
+    // Une entrée par type de pop-up : clé de config, classe du flash, texte reconnu
+    const ACTIONS = [
+        { key: 'start', flashClass: 'type-add', text: 'Commencer le visionnage' },
+        { key: 'finish', flashClass: 'type-complete', text: 'Marquer comme terminé', setScore: true },
+        { key: 'rewatch_start', flashClass: 'type-add', text: 'Revoir cet anime' },
+        { key: 'rewatch_finish', flashClass: 'type-complete', text: 'Terminer le re-visionnage', setScore: true }
+    ];
+
+    const config = Object.fromEntries(AT.config.MALSYNC_KEYS.map(key => [key, AT.config.DEFAULTS[key]]));
     let currentUrl = null;
-    let actedThisEpisode = { start: false, finish: false, rewatch_start: false, rewatch_finish: false };
-    let pendingTimeouts = {};
+    let acted = new Set();          // Actions déjà effectuées pour l'épisode courant
+    let pending = new Map();        // Action -> timeout en attente
 
-    function updateMsConfig() {
-        chrome.storage.sync.get(msConfig, (items) => {
-            Object.keys(msConfig).forEach(key => {
-                if (items[key] !== undefined) msConfig[key] = items[key];
-            });
-        });
+    function loadConfig() {
+        chrome.storage.sync.get(AT.config.MALSYNC_KEYS).then(items => Object.assign(config, items));
     }
-    updateMsConfig();
-    chrome.storage.onChanged.addListener(() => updateMsConfig());
+    loadConfig();
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'sync' && AT.config.MALSYNC_KEYS.some(key => key in changes)) loadConfig();
+    });
 
-    function triggerClick(actionKey, flashClass, searchText, isFinish = false) {
-        if (pendingTimeouts[actionKey]) return;
-        pendingTimeouts[actionKey] = setTimeout(() => {
-            const flashes = document.querySelectorAll('.flash');
-            const currentFlash = Array.from(flashes).find(f => f.classList.contains(flashClass) && (f.textContent || '').includes(searchText));
-
-            if (currentFlash) {
-                const currentYesBtn = currentFlash.querySelector('button.Yes');
-                if (currentYesBtn) {
-                    if (isFinish) {
-                        const selectEl = currentFlash.querySelector('select#finish_score');
-                        if (selectEl) {
-                            let targetScore = parseInt(msConfig.score, 10);
-                            if (targetScore <= 10) targetScore = targetScore * 10;
-                            const optionExists = Array.from(selectEl.options).some(opt => parseInt(opt.value) === targetScore);
-                            if (optionExists) {
-                                selectEl.value = targetScore;
-                                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-                            }
-                        }
-                    }
-                    currentYesBtn.click();
-                    actedThisEpisode[actionKey] = true;
-                }
-            }
-            delete pendingTimeouts[actionKey];
-        }, msConfig.delay * 1000);
+    function findFlash(action) {
+        return Array.from(document.querySelectorAll(`.flash.${action.flashClass}`))
+            .find(flash => (flash.textContent || '').includes(action.text)) || null;
     }
 
-    function checkMalSyncButtons() {
-        const flashes = document.querySelectorAll('.flash');
-        if (flashes.length === 0) return;
+    /** Sélectionne la note configurée (sur 100 dans MAL-Sync, sur 10 dans le popup). */
+    function applyScore(flash) {
+        const select = flash.querySelector('select#finish_score');
+        if (!select) return;
 
-        flashes.forEach(flash => {
-            const textContent = flash.textContent || '';
-            if (msConfig.start && !actedThisEpisode.start && flash.classList.contains('type-add') && textContent.includes('Commencer le visionnage')) {
-                triggerClick('start', 'type-add', 'Commencer le visionnage', false);
-            }
-            else if (msConfig.finish && !actedThisEpisode.finish && flash.classList.contains('type-complete') && textContent.includes('Marquer comme terminé')) {
-                triggerClick('finish', 'type-complete', 'Marquer comme terminé', true);
-            }
-            else if (msConfig.rewatch_start && !actedThisEpisode.rewatch_start && flash.classList.contains('type-add') && textContent.includes('Revoir cet anime')) {
-                triggerClick('rewatch_start', 'type-add', 'Revoir cet anime', false);
-            }
-            else if (msConfig.rewatch_finish && !actedThisEpisode.rewatch_finish && flash.classList.contains('type-complete') && textContent.includes('Terminer le re-visionnage')) {
-                triggerClick('rewatch_finish', 'type-complete', 'Terminer le re-visionnage', true);
-            }
-        });
+        let target = parseInt(config.score, 10);
+        if (Number.isNaN(target)) return;
+        if (target <= 10) target *= 10;
+
+        if (Array.from(select.options).some(opt => parseInt(opt.value, 10) === target)) {
+            select.value = String(target);
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    function schedule(action) {
+        if (pending.has(action.key)) return;
+
+        pending.set(action.key, setTimeout(() => {
+            pending.delete(action.key);
+            // Le pop-up a pu disparaître pendant le délai : on le recherche à nouveau
+            const flash = findFlash(action);
+            const yesButton = flash?.querySelector('button.Yes');
+            if (!yesButton) return;
+
+            if (action.setScore) applyScore(flash);
+            yesButton.click();
+            acted.add(action.key);
+        }, (Number(config.delay) || 0) * 1000));
+    }
+
+    function resetForNewPage() {
+        currentUrl = location.href;
+        acted = new Set();
+        pending.forEach(clearTimeout);
+        pending = new Map();
     }
 
     setInterval(() => {
-        const url = window.location.href;
-        if (url !== currentUrl) {
-            currentUrl = url;
-            actedThisEpisode = { start: false, finish: false, rewatch_start: false, rewatch_finish: false };
-            Object.keys(pendingTimeouts).forEach(key => clearTimeout(pendingTimeouts[key]));
-            pendingTimeouts = {};
-        }
-        checkMalSyncButtons();
+        if (location.href !== currentUrl) resetForNewPage();
+        if (!document.querySelector('.flash')) return;
+
+        // Une seule action par passage, comme les pop-ups MAL-Sync s'enchaînent
+        const action = ACTIONS.find(a => config[a.key] && !acted.has(a.key) && findFlash(a));
+        if (action) schedule(action);
     }, 1000);
 })();

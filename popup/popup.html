@@ -3,159 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Configuration AniList & MalSync</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1622; color: #9fadbd; width: 340px; margin: 0; padding: 15px; user-select: none; }
-        h1 { color: #fff; font-size: 1.2rem; margin-top: 0; margin-bottom: 15px; text-align: center; }
-        h3 { margin: 0 0 15px 0; color: #3db4f2; font-size: 15px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; text-align: center; }
-        
-        /* Navigation */
-        .menu-view { display: none; }
-        .menu-view.active { display: block; }
-        .nav-btn { display: block; width: 100%; padding: 12px; margin-bottom: 10px; background: #151f2e; color: #fff; border: 1px solid #3db4f2; border-radius: 6px; cursor: pointer; font-weight: bold; text-align: center; font-size: 1.1rem; transition: background 0.2s; }
-        .nav-btn:hover { background: #3db4f2; color: #11161d; }
-        .back-btn { background: transparent; color: #9fadbd; border: none; font-size: 0.9rem; cursor: pointer; margin-bottom: 15px; display: inline-block; padding: 0; text-decoration: underline; }
-        .back-btn:hover { color: #fff; }
-
-        /* AniList Styles */
-        label { display: block; margin-top: 10px; font-size: 0.9rem; font-weight: bold; color: #fff; }
-        
-        input[type="text"] { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); background: #151f2e; color: #fff; font-size: 0.9rem; }
-        input[type="text"]:focus-within { outline: none; border-color: #3db4f2; }
-        input[type="number"] { box-sizing: border-box; width: 75px; font-size: 0.9rem; }
-        input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        #anilistAuthBtn { box-sizing: border-box; padding: 6px 12px; border-radius: 4px; border: none; background: #3db4f2; color: #11161d; font-weight: bold; cursor: pointer; transition: background 0.2s; }
-        #anilistAuthBtn:hover { background: #3ecf8e; }
-        input[type="text"]:disabled, button:disabled { background: rgba(61, 180, 242, 0.3); cursor: not-allowed; }
-        input[type="color"] { padding: 0; border: none; border-radius: 4px; background: transparent; cursor: pointer; }
-        
-        .list-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-        .list-row input.list-name { flex: 1; margin-top: 0; }
-        .list-row input[type="color"] { width: 38px; height: 32px; padding: 0; border: none; border-radius: 4px; background: transparent; cursor: pointer; }
-        .remove-btn { background: transparent; color: #e13333; border: none; font-size: 1.2rem; cursor: pointer; padding: 0 4px; width: auto; margin-top: 0; }
-        .remove-btn:hover { background: rgba(225, 51, 51, 0.1); }
-        .add-btn { background: rgba(61, 180, 242, 0.1); color: var(--color-blue, #3db4f2); margin-top: 8px; border: 1px dashed #3db4f2; width: 100%; padding: 8px; border-radius: 4px; cursor: pointer; }
-        .save-btn { margin-top: 15px; padding: 8px; background: #3ecf8e; color: #111; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%; font-size: 1rem; transition: background 0.2s; }
-        .save-btn:hover { background: #3db4f2; color: #fff; }
-        #status { margin-top: 10px; text-align: center; font-weight: bold; font-size: 0.9rem; min-height: 18px; }
-        .al-pill-wrapper { display: flex; align-items: center; background: #151f2e; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding-right: 4px; overflow: hidden; transition: border-color 0.2s; }
-        .al-pill-wrapper:focus-within { border-color: #3db4f2; }
-        .al-pill-input { width: 100% !important; background: transparent; color: #fff; border: none; padding: 6px 0 6px 8px; text-align: left; font-weight: bold; outline: none; font-size: 13px; }
-        .al-pill-input::-webkit-outer-spin-button, .al-pill-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-        .al-pill-input[type=number] { -moz-appearance: textfield; }
-        .al-pill-label { color: #666; font-size: 11px; padding: 0 6px 0 2px; font-weight: bold; }
-        .al-arrows-spin { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-        .al-arrow-btn { background: transparent; border: none; color: #555; cursor: pointer; font-size: 7px; padding: 1px 3px; line-height: 1; border-radius: 2px; transition: all 0.1s; }
-        .al-arrow-btn:hover { background: rgba(61, 180, 242, 0.2); color: #3db4f2; }
-        .al-arrow-btn:active { transform: scale(0.9); }
-
-        select { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); background: #151f2e; color: #fff; font-size: 0.9rem; }
-
-        .al-block-auth {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: center; /* Centre les éléments horizontalement */
-            gap: 20px; /* Espace propre entre la ligne 1 et 2, et entre le bouton et le statut */
-            margin-bottom: 15px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 6px;
-            padding: 10px;
-        }
-
-        /* Ligne 1 : Le label prend toute la largeur et se centre */
-        .al-block-auth #anilistAuthLabel {
-            flex: 0 0 100%;
-            text-align: center;
-            font-weight: 600;
-            font-size: 1.5rem;
-        }
-
-        /* Ligne 2 : Le bouton et le statut s'alignent naturellement */
-        .al-block-auth #anilistAuthBtn {
-            cursor: pointer;
-        }
-
-        .al-block-auth #anilistStatus {
-            font-size: 0.9em;
-            /* Tu peux retirer le margin-left: 8px inline dans le HTML car 'gap' s'en occupe déjà */
-        }
-
-        .config-list-delete {
-            background: transparent;
-            color: #e13333;
-            border: none;
-            font-size: 1.2rem;
-            cursor: pointer;
-            padding: 0 4px;
-            width: auto;
-            margin-top: 0;
-        }
-
-#isExpandedByDefault {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 38px;
-    height: 20px;
-    background-color: #11161d;
-    border: 1px solid #2e3c4e;
-    border-radius: 20px;
-    cursor: pointer;
-    outline: none;
-    position: relative;
-    vertical-align: middle;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* La pastille mobile */
-#isExpandedByDefault::before {
-    content: '';
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 14px;
-    height: 14px;
-    background-color: #9fadbd;
-    border-radius: 50%;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Hover */
-#isExpandedByDefault:hover {
-    border-color: #3db4f2;
-}
-
-#isExpandedByDefault:hover::before {
-    background-color: #edf1f5;
-}
-
-/* État actif / coché */
-#isExpandedByDefault:checked {
-    background-color: rgba(61, 180, 242, 0.2);
-    border-color: #3db4f2;
-    box-shadow: 0 0 10px rgba(61, 180, 242, 0.3);
-}
-
-#isExpandedByDefault:checked::before {
-    transform: translateX(18px);
-    background-color: #3db4f2;
-}
-
-        /* MalSync Styles */
-        .ms-row { margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #ddd; }
-        .ms-row label { cursor: pointer; display: flex; align-items: center; gap: 8px; }
-        input[type="checkbox"] { cursor: pointer; accent-color: #3db4f2; }
-        .ms-pill-wrapper { display: flex; align-items: center; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding-right: 4px; overflow: hidden; transition: border-color 0.2s; }
-        .ms-pill-wrapper:focus-within { border-color: #3db4f2; }
-        .ms-pill-input { width: 30px; background: transparent; color: #3db4f2; border: none; padding: 6px 0 6px 8px; text-align: center; font-weight: bold; outline: none; font-size: 13px; }
-        .ms-pill-input::-webkit-outer-spin-button, .ms-pill-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-        .ms-pill-input[type=number] { -moz-appearance: textfield; }
-        .ms-pill-label { color: #666; font-size: 11px; padding: 0 6px 0 2px; font-weight: bold; }
-        .ms-arrows-spin { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-        .ms-arrow-btn { background: transparent; border: none; color: #555; cursor: pointer; font-size: 7px; padding: 1px 3px; line-height: 1; border-radius: 2px; transition: all 0.1s; }
-        .ms-arrow-btn:hover { background: rgba(61, 180, 242, 0.2); color: #3db4f2; }
-        .ms-arrow-btn:active { transform: scale(0.9); }
-        hr { border: 0; border-top: 1px solid rgba(255,255,255,0.05); margin: 12px 0; }
-    </style>
+    <link rel="stylesheet" href="popup.css">
 </head>
 <body>
 
@@ -174,11 +22,11 @@
         <div class="al-block-auth">
             <label id="anilistAuthLabel">Compte AniList</label>
             <button type="button" id="anilistAuthBtn">Se connecter à AniList</button>
-            <span id="anilistStatus" style="font-size: 0.9em; margin-left: 8px;">Non connecté</span>
+            <span id="anilistStatus">Non connecté</span>
         </div>
         
         <label for="anilistUsername">Pseudo AniList</label>
-        <input type="text" id="anilistUsername" disabled placeholder="Connecte-toi pour charger...">
+        <input type="text" id="anilistUsername" placeholder="Ton pseudo AniList">
         
         <label for="notifList">Liste Notifications</label>
         <select id="notifList">
@@ -193,7 +41,7 @@
         <label for="supabaseUrl">URL Supabase</label>
         <input type="text" id="supabaseUrl">
         <label for="supabaseKey">Clé Anonyme Supabase</label>
-        <input type="text" id="supabaseKey">
+        <input type="password" id="supabaseKey" autocomplete="off">
         <label for="tableName">Nom de la table</label>
         <input type="text" id="tableName" placeholder="anime_history">
               
@@ -202,8 +50,8 @@
         <div class="al-pill-wrapper">
             <input type="number" class="al-pill-input" id="spinnerDuration" min="1" value="3">
             <div class="al-arrows-spin">
-                <button class="al-arrow-btn" data-target="spinnerDuration" data-dir="up">▲</button>
-                <button class="al-arrow-btn" data-target="spinnerDuration" data-dir="down">▼</button>
+                <button type="button" class="al-arrow-btn" data-target="spinnerDuration" data-dir="up">▲</button>
+                <button type="button" class="al-arrow-btn" data-target="spinnerDuration" data-dir="down">▼</button>
             </div>
         </div>
 
@@ -212,9 +60,9 @@
 
         <label>Configuration des Listes</label>
         <div id="listsContainer"></div>
-        <button id="addList" class="add-btn">➕ Ajouter une liste</button>
+        <button type="button" id="addList" class="add-btn">➕ Ajouter une liste</button>
         
-        <button id="saveAnilist" class="save-btn">Sauvegarder</button>
+        <button type="button" id="saveAnilist" class="save-btn">Sauvegarder</button>
         <div id="status"></div>
     </div>
 
@@ -234,8 +82,8 @@
                 <input type="number" class="ms-pill-input" id="score" min="1" max="10">
                 <span class="ms-pill-label">/10</span>
                 <div class="ms-arrows-spin">
-                    <button class="ms-arrow-btn" data-target="score" data-dir="up">▲</button>
-                    <button class="ms-arrow-btn" data-target="score" data-dir="down">▼</button>
+                    <button type="button" class="ms-arrow-btn" data-target="score" data-dir="up">▲</button>
+                    <button type="button" class="ms-arrow-btn" data-target="score" data-dir="down">▼</button>
                 </div>
             </div>
         </div>
@@ -245,13 +93,15 @@
                 <input type="number" class="ms-pill-input" id="delay" min="0">
                 <span class="ms-pill-label">sec</span>
                 <div class="ms-arrows-spin">
-                    <button class="ms-arrow-btn" data-target="delay" data-dir="up">▲</button>
-                    <button class="ms-arrow-btn" data-target="delay" data-dir="down">▼</button>
+                    <button type="button" class="ms-arrow-btn" data-target="delay" data-dir="up">▲</button>
+                    <button type="button" class="ms-arrow-btn" data-target="delay" data-dir="down">▼</button>
                 </div>
             </div>
         </div>
     </div>
 
+    <script src="../scripts/common/config.js"></script>
+    <script src="../scripts/api/anilistApi.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

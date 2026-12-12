@@ -1,0 +1,163 @@
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1622; color: #9fadbd; width: 340px; margin: 0; padding: 15px; user-select: none; }
+h1 { color: #fff; font-size: 1.2rem; margin-top: 0; margin-bottom: 15px; text-align: center; }
+h3 { margin: 0 0 15px 0; color: #3db4f2; font-size: 15px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; text-align: center; }
+
+/* Navigation */
+.menu-view { display: none; }
+.menu-view.active { display: block; }
+.nav-btn { display: block; width: 100%; padding: 12px; margin-bottom: 10px; background: #151f2e; color: #fff; border: 1px solid #3db4f2; border-radius: 6px; cursor: pointer; font-weight: bold; text-align: center; font-size: 1.1rem; transition: background 0.2s; }
+.nav-btn:hover { background: #3db4f2; color: #11161d; }
+.back-btn { background: transparent; color: #9fadbd; border: none; font-size: 0.9rem; cursor: pointer; margin-bottom: 15px; display: inline-block; padding: 0; text-decoration: underline; }
+.back-btn:hover { color: #fff; }
+
+/* AniList Styles */
+label { display: block; margin-top: 10px; font-size: 0.9rem; font-weight: bold; color: #fff; }
+
+input[type="text"], input[type="password"] { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); background: #151f2e; color: #fff; font-size: 0.9rem; }
+input[type="text"]:focus, input[type="password"]:focus { outline: none; border-color: #3db4f2; }
+input[type="number"] { box-sizing: border-box; width: 75px; font-size: 0.9rem; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#anilistAuthBtn { box-sizing: border-box; padding: 6px 12px; border-radius: 4px; border: none; background: #3db4f2; color: #11161d; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+#anilistAuthBtn:hover { background: #3ecf8e; }
+input[type="text"]:disabled, button:disabled { background: rgba(61, 180, 242, 0.3); cursor: not-allowed; }
+input[type="color"] { padding: 0; border: none; border-radius: 4px; background: transparent; cursor: pointer; }
+
+.list-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.list-row input.list-name { flex: 1; margin-top: 0; }
+.list-row input[type="color"] { width: 38px; height: 32px; padding: 0; border: none; border-radius: 4px; background: transparent; cursor: pointer; }
+.remove-btn { background: transparent; color: #e13333; border: none; font-size: 1.2rem; cursor: pointer; padding: 0 4px; width: auto; margin-top: 0; }
+.remove-btn:hover { background: rgba(225, 51, 51, 0.1); }
+.add-btn { background: rgba(61, 180, 242, 0.1); color: var(--color-blue, #3db4f2); margin-top: 8px; border: 1px dashed #3db4f2; width: 100%; padding: 8px; border-radius: 4px; cursor: pointer; }
+.save-btn { margin-top: 15px; padding: 8px; background: #3ecf8e; color: #111; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%; font-size: 1rem; transition: background 0.2s; }
+.save-btn:hover { background: #3db4f2; color: #fff; }
+#status { margin-top: 10px; text-align: center; font-weight: bold; font-size: 0.9rem; min-height: 18px; }
+.al-pill-wrapper { display: flex; align-items: center; background: #151f2e; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding-right: 4px; overflow: hidden; transition: border-color 0.2s; }
+.al-pill-wrapper:focus-within { border-color: #3db4f2; }
+.al-pill-input { width: 100% !important; background: transparent; color: #fff; border: none; padding: 6px 0 6px 8px; text-align: left; font-weight: bold; outline: none; font-size: 13px; }
+.al-pill-input::-webkit-outer-spin-button, .al-pill-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.al-pill-input[type=number] { -moz-appearance: textfield; }
+.al-pill-label { color: #666; font-size: 11px; padding: 0 6px 0 2px; font-weight: bold; }
+.al-arrows-spin { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.al-arrow-btn { background: transparent; border: none; color: #555; cursor: pointer; font-size: 7px; padding: 1px 3px; line-height: 1; border-radius: 2px; transition: all 0.1s; }
+.al-arrow-btn:hover { background: rgba(61, 180, 242, 0.2); color: #3db4f2; }
+.al-arrow-btn:active { transform: scale(0.9); }
+
+select { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); background: #151f2e; color: #fff; font-size: 0.9rem; }
+
+.al-block-auth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center; /* Centre les éléments horizontalement */
+    gap: 20px; /* Espace propre entre la ligne 1 et 2, et entre le bouton et le statut */
+    margin-bottom: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    padding: 10px;
+}
+
+/* Ligne 1 : Le label prend toute la largeur et se centre */
+.al-block-auth #anilistAuthLabel {
+    flex: 0 0 100%;
+    text-align: center;
+    font-weight: 600;
+    font-size: 1.5rem;
+}
+
+/* Ligne 2 : Le bouton et le statut s'alignent naturellement */
+.al-block-auth #anilistAuthBtn {
+    cursor: pointer;
+}
+
+.al-block-auth #anilistStatus {
+    font-size: 0.9em;
+    /* Tu peux retirer le margin-left: 8px inline dans le HTML car 'gap' s'en occupe déjà */
+}
+
+.config-list-delete {
+    background: transparent;
+    color: #e13333;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 0 4px;
+    width: auto;
+    margin-top: 0;
+}
+
+#isExpandedByDefault {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 38px;
+    height: 20px;
+    background-color: #11161d;
+    border: 1px solid #2e3c4e;
+    border-radius: 20px;
+    cursor: pointer;
+    outline: none;
+    position: relative;
+    vertical-align: middle;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* La pastille mobile */
+#isExpandedByDefault::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    background-color: #9fadbd;
+    border-radius: 50%;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Hover */
+#isExpandedByDefault:hover {
+    border-color: #3db4f2;
+}
+
+#isExpandedByDefault:hover::before {
+    background-color: #edf1f5;
+}
+
+/* État actif / coché */
+#isExpandedByDefault:checked {
+    background-color: rgba(61, 180, 242, 0.2);
+    border-color: #3db4f2;
+    box-shadow: 0 0 10px rgba(61, 180, 242, 0.3);
+}
+
+#isExpandedByDefault:checked::before {
+    transform: translateX(18px);
+    background-color: #3db4f2;
+}
+
+/* MalSync Styles */
+.ms-row { margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #ddd; }
+.ms-row label { cursor: pointer; display: flex; align-items: center; gap: 8px; }
+input[type="checkbox"] { cursor: pointer; accent-color: #3db4f2; }
+.ms-pill-wrapper { display: flex; align-items: center; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding-right: 4px; overflow: hidden; transition: border-color 0.2s; }
+.ms-pill-wrapper:focus-within { border-color: #3db4f2; }
+.ms-pill-input { width: 30px; background: transparent; color: #3db4f2; border: none; padding: 6px 0 6px 8px; text-align: center; font-weight: bold; outline: none; font-size: 13px; }
+.ms-pill-input::-webkit-outer-spin-button, .ms-pill-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ms-pill-input[type=number] { -moz-appearance: textfield; }
+.ms-pill-label { color: #666; font-size: 11px; padding: 0 6px 0 2px; font-weight: bold; }
+.ms-arrows-spin { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.ms-arrow-btn { background: transparent; border: none; color: #555; cursor: pointer; font-size: 7px; padding: 1px 3px; line-height: 1; border-radius: 2px; transition: all 0.1s; }
+.ms-arrow-btn:hover { background: rgba(61, 180, 242, 0.2); color: #3db4f2; }
+.ms-arrow-btn:active { transform: scale(0.9); }
+hr { border: 0; border-top: 1px solid rgba(255,255,255,0.05); margin: 12px 0; }
+
+/* Lignes de configuration des listes colorées */
+.config-list-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.config-list-row .config-list-name { flex: 1; margin-top: 0; min-width: 0; }
+.config-list-color-native { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
+.config-list-swatch { flex-shrink: 0; width: 32px; height: 32px; border: 2px solid rgba(255, 255, 255, 0.2); border-radius: 6px; cursor: pointer; }
+.config-list-row input.config-list-hex { width: 72px; margin-top: 0; padding: 4px 6px; font-size: 12px; }
+.config-list-hex.is-invalid { border-color: #e13333; }
+
+#anilistStatus.is-connected { color: #3ecf8e; }
+#status.is-error { color: #e13333; }
+#status.is-success { color: #3ecf8e; }
