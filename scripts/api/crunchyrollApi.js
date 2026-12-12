@@ -24,6 +24,10 @@
     const DAY_MS = 24 * 60 * 60 * 1000;
     const MAX_AGE_MS = 60 * 60 * 1000;
     const AUDIO_LOCALE = 'fr-FR';
+    // Langues audio des séries (VF disponible ou non), revérifiées chaque jour
+    const SERIES_KEY = 'crSeriesVf';
+    const SERIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+    const SERIES_BATCH = 50;
 
     let token = null;      // { value, expiresAt }
     let refreshing = null; // Promesse du rafraîchissement en cours
@@ -162,6 +166,69 @@
         return refreshing;
     }
 
+    /* ---------- VF disponible par série ---------- */
+
+    /** Séries dont la VF est connue : { series: { [id]: { vf, checkedAt } }, wanted: [ids] }. */
+    async function readSeriesVf() {
+        const { [SERIES_KEY]: cache } = await chrome.storage.local.get(SERIES_KEY);
+        return {
+            series: cache?.series && typeof cache.series === 'object' ? cache.series : {},
+            wanted: Array.isArray(cache?.wanted) ? cache.wanted : []
+        };
+    }
+
+    function isSeriesStale(info) {
+        return !info || Date.now() - (info.checkedAt || 0) > SERIES_MAX_AGE_MS;
+    }
+
+    /** Langues audio des séries demandées : { [id]: true/false } (VF présente ou non). */
+    async function fetchSeriesVf(seriesIds) {
+        const accessToken = await getToken();
+        const result = {};
+        for (let i = 0; i < seriesIds.length; i += SERIES_BATCH) {
+            const ids = seriesIds.slice(i, i + SERIES_BATCH);
+            const response = await fetch(`${BASE_URL}/content/v2/cms/objects/${ids.join(',')}?locale=fr-FR`, {
+                credentials: 'include',
+                headers: { Authorization: `Bearer ${accessToken}` }
+            });
+            if (response.status === 401) token = null;
+            if (!response.ok) throw new Error(`Séries Crunchyroll indisponibles (HTTP ${response.status})`);
+
+            const data = await response.json();
+            (data.data || []).forEach(item => {
+                const locales = item.series_metadata?.audio_locales || item.audio_locales || [];
+                result[String(item.id).toUpperCase()] = locales.includes(AUDIO_LOCALE);
+            });
+            // Série introuvable (retirée du catalogue) : pas de VF
+            ids.forEach(id => { result[id] ??= false; });
+        }
+        return result;
+    }
+
+    /**
+     * Vérifie les séries inconnues ou vérifiées il y a plus de 24 h.
+     * En cas d'échec, les IDs restent dans `wanted` pour que la page
+     * crunchyroll.com (qui passe Cloudflare) fasse la vérification.
+     */
+    async function refreshSeriesVf(seriesIds) {
+        const cache = await readSeriesVf();
+        const ids = [...new Set((seriesIds || []).map(id => String(id).toUpperCase()))]
+            .filter(id => isSeriesStale(cache.series[id]));
+        if (!ids.length) return cache;
+
+        try {
+            const found = await fetchSeriesVf(ids);
+            const checkedAt = Date.now();
+            Object.entries(found).forEach(([id, vf]) => { cache.series[id] = { vf, checkedAt }; });
+            cache.wanted = cache.wanted.filter(id => !(id in found));
+        } catch (err) {
+            console.warn('[AniList Tweaks] VF des séries Crunchyroll :', err);
+            cache.wanted = [...new Set([...cache.wanted, ...ids])];
+        }
+        await chrome.storage.local.set({ [SERIES_KEY]: cache });
+        return cache;
+    }
+
     /** Extrait l'ID de série d'une URL Crunchyroll ("/series/GRE50KV36/..."). */
     function seriesIdFromUrl(url) {
         const match = String(url || '').match(/crunchyroll\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?series\/(G[A-Z0-9]+)/i);
@@ -175,6 +242,10 @@
         readCache,
         isStale,
         refresh,
-        seriesIdFromUrl
+        seriesIdFromUrl,
+        SERIES_KEY,
+        readSeriesVf,
+        isSeriesStale,
+        refreshSeriesVf
     };
 })();

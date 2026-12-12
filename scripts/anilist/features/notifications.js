@@ -6,6 +6,7 @@
       - ORANGE : dernier épisode dans moins de 24 h
       - ROUGE  : dernier épisode dans moins de 72 h
       Une notification fermée ne réapparaît pas le jour même (pour un même type).
+      Un badge « VF » s'ajoute si la série Crunchyroll liée a un doublage français.
    2. Sorties VF Crunchyroll, pour les anime de la liste "crVfList" :
       - BLEU   : nouvel épisode en VF, pas encore vu d'après la progression AniList
       Le lien se fait par l'ID de série Crunchyroll présent dans les liens
@@ -21,6 +22,8 @@
     const STORAGE_KEY = 'anilist_notifs_dismissed';
     const MAX_TOASTS = 5;
     const REFRESH_INTERVAL_MS = 60 * 1000;
+    // Délai avant de redemander la VF d'une série (évite de boucler si Crunchyroll échoue)
+    const VF_REQUEST_INTERVAL_MS = 60 * 60 * 1000;
 
     // Seuils (en secondes avant la diffusion du dernier épisode)
     const COUNTDOWN_LEVELS = [[6 * 3600, 'yellow'], [24 * 3600, 'orange'], [72 * 3600, 'red']];
@@ -29,6 +32,7 @@
     const STATUS_PRIORITY = ['CURRENT', 'REPEATING', 'PAUSED', 'PLANNING', 'DROPPED', 'COMPLETED'];
 
     let queue = [];
+    const vfRequestedAt = new Map(); // ID de série Crunchyroll -> date de la dernière demande
 
     /* ---------- Mémoire des notifications fermées (localStorage d'anilist.co) ---------- */
 
@@ -90,17 +94,36 @@
         return level ? { type: level[1], msg: `Dernier épisode dans ${formatDuration(secondsLeft)} !` } : null;
     }
 
-    function airingNotifications(list) {
+    /** IDs des séries Crunchyroll présentes dans les liens externes AniList. */
+    function crunchyrollSeriesIds(media) {
+        if (!AT.crunchyrollApi) return [];
+        return [...new Set((media.externalLinks || [])
+            .map(link => AT.crunchyrollApi.seriesIdFromUrl(link.url))
+            .filter(Boolean))];
+    }
+
+    /**
+     * `seriesVf` : cache { [seriesId]: { vf } } ; `missing` reçoit les séries
+     * à vérifier auprès de Crunchyroll.
+     */
+    function airingNotifications(list, seriesVf, missing) {
         const notifs = [];
         list.entries.forEach(({ media }) => {
             const result = computeAiringNotification(media);
             if (!result) return;
+
+            const seriesIds = crunchyrollSeriesIds(media);
+            seriesIds.forEach(id => {
+                if (AT.crunchyrollApi.isSeriesStale(seriesVf[id])) missing.add(id);
+            });
+
             notifs.push({
                 key: String(media.id),
                 href: `/anime/${media.id}`,
                 title: media.title?.userPreferred || '',
                 cover: media.coverImage?.medium,
                 persistent: false,
+                hasVf: seriesIds.some(id => seriesVf[id]?.vf === true),
                 ...result
             });
         });
@@ -134,7 +157,6 @@
     }
 
     function vfNotifications(list, releases) {
-        const { seriesIdFromUrl } = AT.crunchyrollApi;
 
         // Série Crunchyroll -> épisodes VF (du plus récent au plus ancien)
         const releasesBySeries = new Map();
@@ -147,10 +169,7 @@
         // Série Crunchyroll -> entrées de la liste surveillée
         const entriesBySeries = new Map();
         list.entries.forEach(entry => {
-            const seriesIds = new Set((entry.media.externalLinks || [])
-                .map(link => seriesIdFromUrl(link.url))
-                .filter(Boolean));
-            seriesIds.forEach(seriesId => {
+            crunchyrollSeriesIds(entry.media).forEach(seriesId => {
                 if (!releasesBySeries.has(seriesId)) return;
                 if (!entriesBySeries.has(seriesId)) entriesBySeries.set(seriesId, []);
                 entriesBySeries.get(seriesId).push(entry);
@@ -221,6 +240,7 @@
         toast.className = `custom-toast ${notif.type}`;
         toast.dataset.type = notif.type;
         toast.querySelector('.toast-msg').textContent = notif.msg;
+        toast.querySelector('.toast-vf').hidden = !notif.hasVf;
     }
 
     function createToast(notif) {
@@ -231,7 +251,10 @@
         const toast = el('a', { attrs, dataset: { key: notif.key, persistent: notif.persistent ? '1' : '' } },
             el('img', { className: 'toast-cover', attrs: { src: notif.cover || '', alt: '' } }),
             el('div', { className: 'toast-content' },
-                el('div', { className: 'toast-title', text: notif.title }),
+                el('div', { className: 'toast-title' },
+                    el('span', { className: 'toast-vf', text: 'VF', attrs: { title: 'Disponible en VF sur Crunchyroll' } }),
+                    notif.title
+                ),
                 el('div', { className: 'toast-msg' })
             ),
             closeBtn
@@ -305,6 +328,22 @@
     /* ---------- Calendrier Crunchyroll ---------- */
 
     /**
+     * Demande au service worker de vérifier la VF des séries inconnues
+     * (une fois par heure au plus). La réponse arrive via chrome.storage.onChanged.
+     */
+    function requestSeriesVf(seriesIds) {
+        const now = Date.now();
+        const ids = [...seriesIds].filter(id => now - (vfRequestedAt.get(id) || 0) > VF_REQUEST_INTERVAL_MS);
+        if (!ids.length) return;
+        ids.forEach(id => vfRequestedAt.set(id, now));
+        try {
+            chrome.runtime.sendMessage({ type: 'at:cr-series-vf', seriesIds: ids }).catch(() => {});
+        } catch {
+            // Extension rechargée : ce content script n'a plus accès au runtime
+        }
+    }
+
+    /**
      * Épisodes VF en cache (null s'ils n'ont jamais été chargés) ;
      * demande au service worker de les recharger s'ils sont anciens.
      */
@@ -329,7 +368,21 @@
             if (!config.notifList && !watchVf) return;
 
             let running = false;
+            let timer = null;
+
+            /**
+             * Extension rechargée ou mise à jour : ce content script reste dans l'onglet
+             * mais n'a plus accès aux API chrome.*. On arrête tout sans erreur.
+             */
+            function contextLost() {
+                if (chrome.runtime?.id) return false;
+                clearInterval(timer);
+                document.removeEventListener('visibilitychange', refresh);
+                return true;
+            }
+
             async function refresh() {
+                if (contextLost()) return;
                 if (running || document.visibilityState !== 'visible' || !document.body) return;
                 running = true;
                 try {
@@ -342,7 +395,10 @@
                     const airingList = config.notifList && collection.lists.find(l => l.name === config.notifList);
                     if (airingList) {
                         airingList.entries.forEach(entry => validKeys.add(String(entry.media.id)));
-                        notifs.push(...airingNotifications(airingList));
+                        const { series } = AT.crunchyrollApi ? await AT.crunchyrollApi.readSeriesVf() : { series: {} };
+                        const missing = new Set();
+                        notifs.push(...airingNotifications(airingList, series, missing));
+                        requestSeriesVf(missing);
                     }
 
                     const vfList = watchVf && collection.lists.find(l => l.name === config.crVfList);
@@ -360,7 +416,7 @@
 
                     processNotifications(notifs, validKeys);
                 } catch (err) {
-                    console.error('[AniList Tweaks] Notifications :', err);
+                    if (!contextLost()) console.error('[AniList Tweaks] Notifications :', err);
                 } finally {
                     running = false;
                 }
@@ -368,13 +424,15 @@
 
             window.addEventListener('storage', onStorageChange);
             document.addEventListener('visibilitychange', refresh);
-            if (watchVf) {
+            if (AT.crunchyrollApi) {
+                const { STORAGE_KEY: calendarKey, SERIES_KEY } = AT.crunchyrollApi;
                 chrome.storage.onChanged.addListener((changes, area) => {
-                    if (area === 'local' && changes[AT.crunchyrollApi.STORAGE_KEY]) refresh();
+                    if (area !== 'local') return;
+                    if ((watchVf && changes[calendarKey]) || (config.notifList && changes[SERIES_KEY])) refresh();
                 });
             }
             // Recalcule les comptes à rebours ; la collection n'est rechargée que toutes les 2 h
-            setInterval(refresh, REFRESH_INTERVAL_MS);
+            timer = setInterval(refresh, REFRESH_INTERVAL_MS);
             refresh();
         }
     });

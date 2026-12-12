@@ -176,6 +176,16 @@ span.release-status.custom-list-dot {
     margin-bottom: 6px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.toast-vf {
+    display: inline-block;
+    margin-right: 6px; padding: 1px 6px;
+    font-size: 1rem; font-weight: 800; line-height: 1.4;
+    vertical-align: 1px;
+    color: rgb(var(--color-white));
+    background: rgb(var(--color-blue));
+    border-radius: 4px;
+}
+.toast-vf[hidden] { display: none; }
 .toast-msg { font-size: 1.1rem; font-weight: 600; color: rgb(var(--color-text-lighter)); transition: color 0.3s; }
 .custom-toast.green .toast-msg  { color: rgb(var(--color-green)); }
 .custom-toast.yellow .toast-msg { color: rgb(var(--color-yellow)); }
