@@ -166,6 +166,7 @@ span.release-status.custom-list-dot {
 .custom-toast.yellow { border-left: 5px solid rgb(var(--color-yellow)); }
 .custom-toast.orange { border-left: 5px solid rgb(var(--color-orange)); }
 .custom-toast.red    { border-left: 5px solid rgb(var(--color-red)); }
+.custom-toast.vf     { border-left: 5px solid rgb(var(--color-blue)); }
 
 .toast-cover { width: 48px; height: 68px; object-fit: cover; border-radius: 4px; margin-right: 12px; }
 .toast-content { display: flex; flex-direction: column; justify-content: center; flex: 1; padding-right: 15px; }
@@ -180,6 +181,7 @@ span.release-status.custom-list-dot {
 .custom-toast.yellow .toast-msg { color: rgb(var(--color-yellow)); }
 .custom-toast.orange .toast-msg { color: rgb(var(--color-orange)); }
 .custom-toast.red .toast-msg    { color: rgb(var(--color-red)); }
+.custom-toast.vf .toast-msg     { color: rgb(var(--color-blue)); }
 
 .toast-close {
     position: absolute; top: 8px; right: 8px;

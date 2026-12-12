@@ -164,6 +164,7 @@
     /** Recharge toutes les listes en conservant les choix en cours. */
     function refreshListSelects() {
         fillSelect($('notifList'), $('notifList').value);
+        fillSelect($('crVfList'), $('crVfList').value, { allowEmpty: true });
         fillSelect($('removeList'), $('removeList').value, { allowEmpty: true });
         document.querySelectorAll('#listsContainer .config-list-name').forEach(select => fillSelect(select, select.value));
     }
@@ -183,6 +184,7 @@
             await chrome.storage.sync.set({
                 anilistUsername: $('anilistUsername').value.trim(),
                 notifList: $('notifList').value,
+                crVfList: $('crVfList').value,
                 removeList: $('removeList').value,
                 supabaseUrl: $('supabaseUrl').value.trim().replace(/\/+$/, ''),
                 supabaseKey: $('supabaseKey').value.trim(),
@@ -304,6 +306,7 @@
         $('spinnerDuration').value = items.spinnerDuration;
         $('isExpandedByDefault').checked = items.isExpandedByDefault;
         fillSelect($('notifList'), items.notifList);
+        fillSelect($('crVfList'), items.crVfList, { allowEmpty: true });
         fillSelect($('removeList'), items.removeList, { allowEmpty: true });
         renderListRows(parseListsConfig(items.listsConfig));
 

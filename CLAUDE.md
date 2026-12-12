@@ -1,1 +1,1 @@
-- Write new code comments in French, as the existing scripts do.
+@AGENTS.md

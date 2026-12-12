@@ -95,6 +95,7 @@
                         title { userPreferred }
                         coverImage { medium }
                         nextAiringEpisode { episode timeUntilAiring airingAt }
+                        externalLinks { url }
                     }
                 }
             }

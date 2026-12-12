@@ -1,0 +1,69 @@
+# AGENTS.md — AniList Tweaks
+
+Extension Chrome (Manifest V3) qui améliore anilist.co, automatise les pop-ups MAL-Sync et enregistre les dates de visionnage dans Supabase. Pas de build, pas de dépendances : le JS est chargé tel quel par le navigateur.
+
+## Règles à respecter
+
+- **Commentaires du code en français**, comme dans tout le projet. Les messages de commit sont en anglais.
+- Ne jamais coder en dur de données personnelles (pseudo AniList, URL / clé Supabase, token) : tout passe par `chrome.storage.sync` et le popup.
+- Pas de bundler ni de modules ES dans les content scripts : chaque fichier est une IIFE qui s'attache au namespace global `globalThis.AT`.
+- Les styles vont dans `styles/anilist.css` (anilist.co) ou `popup/popup.css`, pas dans des `style.cssText`. Seule exception : `content-video-sync.js` injecte son CSS via `AT.utils.injectStyle`, car il tourne sur des sites tiers.
+- Construire le DOM avec `AT.utils.el()` / `textContent`. Toute donnée externe insérée en HTML passe par `AT.utils.escapeHtml`.
+- Lire les données via l'API AniList (`AT.anilistApi`) plutôt qu'en parsant le DOM d'AniList, qui change souvent.
+
+## Structure
+
+```
+manifest.json                 Déclare les 4 groupes de content scripts (l'ordre des fichiers compte)
+popup/                        Page de configuration (popup.html / .css / .js)
+styles/anilist.css            Tout le CSS injecté sur anilist.co
+scripts/common/config.js      AT.config : DEFAULTS (source unique des valeurs par défaut), load(), parseListsConfig()
+scripts/common/utils.js       AT.utils : el, svgIcon, escapeHtml, injectStyle, debounce, daysSince, formatDuration…
+scripts/api/anilistApi.js     AT.anilistApi : client GraphQL AniList (cache de promesses, token optionnel/obligatoire)
+scripts/api/supabaseApi.js    AT.supabaseApi.createClient(config) → null si Supabase n'est pas configuré
+scripts/api/historySync.js    AT.historySync.run(config) : activités AniList → upsert Supabase (lève une erreur en cas d'échec)
+scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
+background.js                 Service worker : rafraîchit le calendrier Crunchyroll à la demande (CORS)
+scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
+scripts/anilist/core/         router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste)
+scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
+scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
+scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
+scripts/video-sync/           Compte à rebours à 91 % d'un épisode puis synchro Supabase (toutes les frames)
+```
+
+## Ajouter une fonctionnalité sur anilist.co
+
+1. Créer `scripts/anilist/features/<nom>.js` :
+
+   ```js
+   (function () {
+       'use strict';
+       const AT = (globalThis.AT ??= {});
+
+       (AT.features ??= []).push({
+           name: '<nom>',
+           init(config) {
+               // Bloc lié à une fiche anime/manga : supprimé et reconstruit à chaque changement de page
+               AT.router.registerMediaBlock({ id, mediaTypes, getTarget, build, insert });
+               // Ou, pour un comportement libre : AT.router.register((route, changed) => { … });
+           }
+       });
+   })();
+   ```
+
+2. L'ajouter dans `manifest.json`, dans le groupe `*://anilist.co/*`, **avant** `scripts/anilist/main.js`.
+3. Mettre ses styles dans `styles/anilist.css`, préfixés `at-`.
+
+Les handlers du routeur sont appelés à chaque mutation du DOM (avec debounce) : ils doivent être idempotents. Une fonctionnalité qui dépend de Supabase ou du token doit se désactiver seule (`config.hasSupabase`, `config.anilistToken`) sans bloquer les autres.
+
+## Configuration
+
+Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` est stocké en JSON sérialisé, pour rester compatible avec les anciennes versions.
+
+## Vérifier un changement
+
+- Syntaxe : `node --check <fichier>` sur chaque JS modifié.
+- Le manifest doit rester un JSON valide, et chaque chemin de fichier qu'il déclare doit exister.
+- Test réel : recharger l'extension dans `chrome://extensions` (mode développeur, « Charger l'extension non empaquetée »), puis vérifier une fiche anime, `/user/<pseudo>/animelist`, la page de profil et un épisode sur un site de streaming pris en charge.
+- Augmenter `version` dans `manifest.json` à chaque version publiée.
