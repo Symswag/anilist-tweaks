@@ -362,7 +362,14 @@ span.release-status.custom-list-dot {
 .at-quick-editor .qe-custom-lists-items {
     display: flex; flex-direction: column; gap: 6px;
     max-height: 120px; overflow-y: auto; padding-right: 4px;
+    /* Scrollbar fine et bleue (comme le bouton Sauvegarder) : sinon celle d'AniList apparaît en gros rail blanc */
+    scrollbar-width: thin;
+    scrollbar-color: #3db4f2 transparent;
 }
+.at-quick-editor .qe-custom-lists-items::-webkit-scrollbar { width: 6px; }
+.at-quick-editor .qe-custom-lists-items::-webkit-scrollbar-track { background: transparent; }
+.at-quick-editor .qe-custom-lists-items::-webkit-scrollbar-thumb { background: #3db4f2; border-radius: 3px; }
+.at-quick-editor .qe-custom-lists-items::-webkit-scrollbar-thumb:hover { background: #2a9fd8; }
 .at-quick-editor .qe-checkbox { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: #edf1f5; cursor: pointer; }
 .at-quick-editor .qe-checkbox input { width: 14px; height: 14px; accent-color: #3db4f2; cursor: pointer; }
 
