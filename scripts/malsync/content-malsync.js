@@ -10,18 +10,28 @@
     if (!AT || AT.malsyncStarted) return;
     AT.malsyncStarted = true;
 
-    // Une entrée par type de pop-up : clé de config, classe du flash, texte reconnu
-    const ACTIONS = [
-        { key: 'start', flashClass: 'type-add', text: 'Commencer le visionnage' },
-        { key: 'finish', flashClass: 'type-complete', text: 'Marquer comme terminé', setScore: true },
-        { key: 'rewatch_start', flashClass: 'type-add', text: 'Revoir cet anime' },
-        { key: 'rewatch_finish', flashClass: 'type-complete', text: 'Terminer le re-visionnage', setScore: true }
-    ];
+    // Textes des pop-ups "add" de MAL-Sync dans toutes ses langues (assets/_locales/*/messages.json),
+    // sans le point d'interrogation final : la détection ne dépend ainsi plus de la langue de MAL-Sync.
+    const START_TEXTS = [
+        'Commencer le visionnage', 'Start watching', 'Anfangen zu schauen', 'Börja titta', 'Começar a assistir',
+        'Iniziare a guardare', 'Mula menonton', 'Mulai menonton', 'Starten met kijken', 'Zacząć oglądanie',
+        'Začít sledovat', '¿Empezar a ver el anime', 'İzlemeye başladın mı', 'Начать просмотр', 'Почати перегляд',
+        'Почети са гледањем', 'بدء المشاهدة', 'हेर्न सुरु गर्ने हो', 'চাবলৈ আৰম্ভ কৰিবনে', 'เริ่มดูอนิเมะ', '开始观看',
+        '시청 시작할까요'
+    ].map(text => text.toLowerCase());
+    const REWATCH_START_TEXTS = [
+        'Revoir cet anime', 'Rewatch Anime', 'Anime erneut ansehen', 'Anime herzien', 'Menonton semula anime',
+        'Reassistir o Anime', 'Riguardare Anime', 'Tonton ulang anime', 'Yeniden mi İzliyorsun',
+        'Zacząć ponowne oglądanie anime', '¿Volver a ver el anime', 'Передивитись аніме', 'Пересмотреть аниме',
+        'Поново гледати аниме', 'إعادة مشاهدة الأنمي', 'एनिमे पुन: हेर्ने हो', 'এনিমে পুনৰ চাবনে', 'เริ่มดูอะนิเมะซ้ำ',
+        '重看动画', '애니메이션을 다시 시청할까요'
+    ].map(text => text.toLowerCase());
 
     const config = Object.fromEntries(AT.config.MALSYNC_KEYS.map(key => [key, AT.config.DEFAULTS[key]]));
     let currentUrl = null;
     let acted = new Set();          // Actions déjà effectuées pour l'épisode courant
-    let pending = new Map();        // Action -> timeout en attente
+    const pending = new Map();      // Action -> timeout en attente
+    const clicked = new WeakSet();  // Pop-ups déjà validés (jamais recliqués, même après un changement d'URL)
 
     function loadConfig() {
         chrome.storage.sync.get(AT.config.MALSYNC_KEYS).then(items => Object.assign(config, items));
@@ -31,9 +41,32 @@
         if (area === 'sync' && AT.config.MALSYNC_KEYS.some(key => key in changes)) loadConfig();
     });
 
-    function findFlash(action) {
-        return Array.from(document.querySelectorAll(`.flash.${action.flashClass}`))
-            .find(flash => (flash.textContent || '').includes(action.text)) || null;
+    /**
+     * Action correspondant à un pop-up de confirmation MAL-Sync, ou null.
+     * - "complete" : le pop-up de fin contient le choix de note (#finish_score), pas celui de fin de re-visionnage.
+     * - "add" : seul le texte distingue "commencer" de "revoir". Texte inconnu (nouvelle langue / traduction
+     *   modifiée) : on ne valide que si les deux options sont activées, puisqu'on ne peut pas trancher.
+     */
+    function actionFor(flash) {
+        if (flash.classList.contains('type-complete')) {
+            return flash.querySelector('select#finish_score') ? 'finish' : 'rewatch_finish';
+        }
+        if (!flash.classList.contains('type-add')) return null;
+
+        const text = (flash.textContent || '').toLowerCase();
+        if (REWATCH_START_TEXTS.some(t => text.includes(t))) return 'rewatch_start';
+        if (START_TEXTS.some(t => text.includes(t))) return 'start';
+        return config.start && config.rewatch_start ? 'start' : null;
+    }
+
+    /** Pop-ups de confirmation MAL-Sync encore ouverts (bouton "Yes" présent). */
+    function confirmFlashes() {
+        return Array.from(document.querySelectorAll('.flash.type-add, .flash.type-complete'))
+            .filter(flash => !clicked.has(flash) && flash.querySelector('button.Yes'));
+    }
+
+    function findFlash(key) {
+        return confirmFlashes().find(flash => actionFor(flash) === key) || null;
     }
 
     /** Sélectionne la note configurée (sur 100 dans MAL-Sync, sur 10 dans le popup). */
@@ -51,35 +84,34 @@
         }
     }
 
-    function schedule(action) {
-        if (pending.has(action.key)) return;
+    function schedule(key) {
+        if (pending.has(key)) return;
 
-        pending.set(action.key, setTimeout(() => {
-            pending.delete(action.key);
+        pending.set(key, setTimeout(() => {
+            pending.delete(key);
             // Le pop-up a pu disparaître pendant le délai : on le recherche à nouveau
-            const flash = findFlash(action);
+            const flash = findFlash(key);
             const yesButton = flash?.querySelector('button.Yes');
             if (!yesButton) return;
 
-            if (action.setScore) applyScore(flash);
+            if (key === 'finish') applyScore(flash);
+            clicked.add(flash);
             yesButton.click();
-            acted.add(action.key);
+            acted.add(key);
         }, (Number(config.delay) || 0) * 1000));
     }
 
-    function resetForNewPage() {
-        currentUrl = location.href;
-        acted = new Set();
-        pending.forEach(clearTimeout);
-        pending = new Map();
-    }
-
     setInterval(() => {
-        if (location.href !== currentUrl) resetForNewPage();
-        if (!document.querySelector('.flash')) return;
+        // Nouvel épisode : les actions peuvent de nouveau être effectuées. Les clics en attente ne sont
+        // pas annulés (certains lecteurs modifient l'URL en cours de lecture) : ils revérifient le pop-up.
+        if (location.href !== currentUrl) {
+            currentUrl = location.href;
+            acted = new Set();
+        }
 
-        // Une seule action par passage, comme les pop-ups MAL-Sync s'enchaînent
-        const action = ACTIONS.find(a => config[a.key] && !acted.has(a.key) && findFlash(a));
-        if (action) schedule(action);
+        confirmFlashes().forEach(flash => {
+            const key = actionFor(flash);
+            if (key && config[key] && !acted.has(key)) schedule(key);
+        });
     }, 1000);
 })();
