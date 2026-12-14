@@ -94,6 +94,23 @@ span.release-status.custom-list-dot {
 }
 .at-watch-sort-dropdown .el-select-dropdown__list { margin: 0; }
 
+/* Bouton "Charger toute la liste" : même gabarit que le sélecteur Element UI au-dessus */
+.at-watch-sort .at-load-all {
+    display: block;
+    width: 180px; height: 32px;
+    margin-top: 10px; padding: 0 15px;
+    border: none; border-radius: 4px;
+    background: rgb(var(--color-foreground));
+    color: rgb(var(--color-text));
+    font: inherit; font-size: 1.3rem;
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+.at-watch-sort .at-load-all:hover,
+.at-watch-sort .at-load-all.is-loading { color: rgb(var(--color-blue)); }
+.at-watch-sort .at-load-all.is-done { color: rgb(var(--color-green)); }
+
 /* ---------- Cartes : icônes natives "repeat" / "notes" (glassmorphism) ---------- */
 
 .entry-card .hover-icon.repeat,

@@ -4,6 +4,8 @@
    Le DOM géré par Vue n'est jamais déplacé : l'ordre est appliqué via la
    propriété CSS `order` (les listes passent en flex/grid quand le tri est actif).
    L'état actif est porté par <html> : Vue réécrit la classe de `.medialist`.
+   Un bouton charge toute la liste (AniList n'affiche les sections que par
+   tranches de 30), pour que le tri porte sur tous les animes.
    ========================================================================== */
 
 (function () {
@@ -21,6 +23,15 @@
         { value: 'desc', label: 'Plus récent' },
         { value: 'asc', label: 'Plus ancien' }
     ];
+
+    // Chargement complet : délai entre deux défilements et nombre de passes sans croissance
+    const LOAD_PASS_DELAY_MS = 150;
+    const STABLE_PASSES = 2;
+    const MAX_PASSES_PER_SECTION = 300;
+    const LOAD_LABEL = 'Charger toute la liste';
+
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
     /** Mode mémorisé sur anilist.co ('' = tri natif d'AniList). */
     function loadMode() {
@@ -61,6 +72,47 @@
         });
     }
 
+    function countEntries() {
+        return document.querySelectorAll('.medialist .list-entries > *').length;
+    }
+
+    /**
+     * AniList n'affiche que 30 entrées par section et en ajoute quand le repère
+     * `.list-end` approche de l'écran (IntersectionObserver). Le content script
+     * n'a pas accès à Vue : on fait défiler chaque repère jusqu'à ce que la
+     * section ne grandisse plus, puis on revient à la position de départ.
+     * @returns {Promise<boolean>} false si le chargement a été interrompu
+     */
+    async function loadAllEntries(onProgress, isCancelled) {
+        const startY = window.scrollY;
+        try {
+            for (const section of document.querySelectorAll('.medialist .list-section')) {
+                let lastCount = -1;
+                let stablePasses = 0;
+                for (let pass = 0; stablePasses < STABLE_PASSES && pass < MAX_PASSES_PER_SECTION; pass++) {
+                    if (isCancelled()) return false;
+                    const end = section.querySelector(':scope > .list-end');
+                    if (!section.isConnected || !end) break;
+
+                    end.scrollIntoView({ block: 'end', behavior: 'instant' });
+                    await nextFrame();
+                    await wait(LOAD_PASS_DELAY_MS);
+
+                    const count = section.querySelectorAll('.list-entries > *').length;
+                    if (count === lastCount) stablePasses++;
+                    else {
+                        stablePasses = 0;
+                        lastCount = count;
+                    }
+                    onProgress(countEntries());
+                }
+            }
+            return true;
+        } finally {
+            window.scrollTo({ top: startY, behavior: 'instant' });
+        }
+    }
+
     function clearSort() {
         document.documentElement.classList.remove(SORTED_CLASS);
         document.querySelectorAll('.list-entries > *').forEach(node => node.style.removeProperty('--at-watch-order'));
@@ -73,6 +125,7 @@
 
             let mode = loadMode();
 
+            let loadingPath = null; // Page en cours de chargement complet (null = inactif)
             let dropdown = null; // Liste des choix, ouverte dans <body> comme celle d'AniList
 
             function modeLabel(value) {
@@ -131,6 +184,35 @@
                 document.addEventListener('keydown', onEscape, true);
             }
 
+            function setLoadButton(text, state = '') {
+                const button = document.querySelector(`#${GROUP_ID} .at-load-all`);
+                if (!button) return;
+                button.textContent = text;
+                button.classList.toggle('is-loading', state === 'loading');
+                button.classList.toggle('is-done', state === 'done');
+            }
+
+            async function onLoadAllClick() {
+                // Second clic pendant le chargement : arrêt
+                if (loadingPath) {
+                    loadingPath = null;
+                    return;
+                }
+
+                const path = location.pathname;
+                loadingPath = path;
+                setLoadButton('Chargement…', 'loading');
+
+                const completed = await loadAllEntries(
+                    count => setLoadButton(`Chargement… (${count})`, 'loading'),
+                    () => loadingPath !== path || location.pathname !== path
+                );
+                if (loadingPath === path) loadingPath = null;
+
+                setLoadButton(completed ? `${countEntries()} animes chargés` : LOAD_LABEL, completed ? 'done' : '');
+                if (completed) setTimeout(() => !loadingPath && setLoadButton(LOAD_LABEL), 3000);
+            }
+
             function buildGroup() {
                 const select = el('div', {
                     className: 'el-select el-select--small',
@@ -154,7 +236,13 @@
 
                 return el('div', { id: GROUP_ID, className: 'filter-group at-watch-sort' },
                     el('div', { className: 'group-header', text: 'Date de visionnage' }),
-                    select
+                    select,
+                    el('button', {
+                        className: `at-load-all${loadingPath ? ' is-loading' : ''}`,
+                        text: loadingPath ? 'Chargement…' : LOAD_LABEL,
+                        attrs: { type: 'button', title: 'Affiche tous les animes de la page pour que le tri porte sur toute la liste' },
+                        on: { click: onLoadAllClick }
+                    })
                 );
             }
 
