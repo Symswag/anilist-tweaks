@@ -69,19 +69,34 @@
         return confirmFlashes().find(flash => actionFor(flash) === key) || null;
     }
 
-    /** Sélectionne la note configurée (sur 100 dans MAL-Sync, sur 10 dans le popup). */
+    /**
+     * Sélectionne l'option la plus proche de la note configurée (sur 10 dans le popup).
+     * Les valeurs des options dépendent du mode de notation du compte : sur 100 (10, 20… ou 1 à 100,
+     * étoiles, smileys) sauf en "10.0 décimal" où elles vont de 0.1 à 10. On compare donc tout sur 100.
+     */
     function applyScore(flash) {
         const select = flash.querySelector('select#finish_score');
         if (!select) return;
 
-        let target = parseInt(config.score, 10);
-        if (Number.isNaN(target)) return;
-        if (target <= 10) target *= 10;
+        const score = parseFloat(config.score);
+        if (!(score > 0)) return;
+        const target = score <= 10 ? score * 10 : score;
 
-        if (Array.from(select.options).some(opt => parseInt(opt.value, 10) === target)) {
-            select.value = String(target);
-            select.dispatchEvent(new Event('change', { bubbles: true }));
+        const options = Array.from(select.options)
+            .map(opt => ({ opt, value: parseFloat(opt.value) }))
+            .filter(({ value }) => value > 0);
+        if (!options.length) return;
+        const scale = Math.max(...options.map(({ value }) => value)) <= 10 ? 10 : 1;
+
+        // Option la plus proche ; à égalité, la plus haute
+        let best = null;
+        for (const { opt, value } of options) {
+            const diff = Math.abs(value * scale - target);
+            if (!best || diff < best.diff || (diff === best.diff && value > best.value)) best = { opt, value, diff };
         }
+
+        select.value = best.opt.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     function schedule(key) {
