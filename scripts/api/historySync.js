@@ -2,7 +2,7 @@
    SYNCHRONISATION ANILIST -> SUPABASE
    Récupère les dernières activités "completed"/"rewatched" de l'utilisateur,
    enregistre les dates de fin dans Supabase, puis retire l'anime de la liste
-   personnalisée configurée (ex: "Close At Hand").
+   personnalisées configurées (ex: "Close At Hand").
    Utilisé par le bouton de synchro (anilist.co) et par la sync vidéo.
    ========================================================================== */
 
@@ -14,17 +14,20 @@
 
     const COMPLETION_STATUSES = new Set(['completed', 'rewatched']);
 
-    /** Retire un média d'une liste personnalisée s'il y figure. */
-    async function removeFromCustomList(mediaId, listName) {
+    /** Retire un média des listes personnalisées données où il figure (une seule requête de sauvegarde). */
+    async function removeFromCustomLists(mediaId, listNames) {
         const media = await AT.anilistApi.getMedia(mediaId, { fresh: true });
         const customLists = media?.mediaListEntry?.customLists;
-        if (!customLists || customLists[listName] !== true) return false;
+        if (!customLists) return false;
+
+        const toRemove = listNames.filter(name => customLists[name] === true);
+        if (!toRemove.length) return false;
 
         const remainingLists = Object.keys(customLists)
-            .filter(name => customLists[name] === true && name !== listName);
+            .filter(name => customLists[name] === true && !toRemove.includes(name));
 
         await AT.anilistApi.saveMediaListEntry(mediaId, { customLists: remainingLists });
-        console.log(`[AniList Tweaks] Retiré de la liste "${listName}" : ${media.title?.userPreferred || mediaId}`);
+        console.log(`[AniList Tweaks] Retiré de ${toRemove.map(name => `"${name}"`).join(', ')} : ${media.title?.userPreferred || mediaId}`);
         return true;
     }
 
@@ -68,13 +71,14 @@
 
         await supabase.upsert(rows);
 
-        // Retrait de la liste configurée (non bloquant : une erreur ici n'annule pas la synchro)
-        if (config.removeList && config.anilistToken) {
+        // Retrait des listes configurées (non bloquant : une erreur ici n'annule pas la synchro)
+        const removeLists = AT.config.parseRemoveLists(config.removeList);
+        if (removeLists.length && config.anilistToken) {
             for (const row of rows) {
                 try {
-                    await removeFromCustomList(row.media_id, config.removeList);
+                    await removeFromCustomLists(row.media_id, removeLists);
                 } catch (err) {
-                    console.error(`[AniList Tweaks] Retrait de la liste "${config.removeList}" impossible :`, err);
+                    console.error(`[AniList Tweaks] Retrait des listes (${removeLists.join(', ')}) impossible :`, err);
                 }
             }
         }
@@ -82,5 +86,5 @@
         return rows.length;
     }
 
-    AT.historySync = { run, removeFromCustomList };
+    AT.historySync = { run, removeFromCustomLists };
 })();

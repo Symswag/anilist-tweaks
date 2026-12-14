@@ -15,7 +15,7 @@
         anilistUsername: '',
         notifList: 'Not Yet',
         crVfList: '', // Liste surveillée pour les sorties VF Crunchyroll ('' = désactivé)
-        removeList: 'Close At Hand',
+        removeList: Object.freeze(['Close At Hand']), // Listes retirées après synchro (ancien format : une seule chaîne)
         listsConfig: '[{"name": "VF Supremacy", "color": "#00ffff"}]', // JSON sérialisé (compatibilité)
         isExpandedByDefault: false,
 
@@ -47,9 +47,15 @@
         }
     }
 
+    /** Normalise les listes à retirer : accepte l'ancien format (chaîne unique) et supprime doublons / vides. */
+    function parseRemoveLists(raw) {
+        const names = Array.isArray(raw) ? raw : [raw];
+        return [...new Set(names.filter(name => typeof name === 'string' && name.trim()).map(name => name.trim()))];
+    }
+
     /**
      * Charge la configuration complète, normalisée.
-     * `listsConfig` est renvoyé sous forme de tableau et `hasSupabase` indique
+     * `listsConfig` et `removeList` sont renvoyés sous forme de tableaux et `hasSupabase` indique
      * si les fonctionnalités dépendant de Supabase peuvent être activées.
      */
     async function load() {
@@ -57,10 +63,11 @@
         return {
             ...items,
             listsConfig: parseListsConfig(items.listsConfig),
+            removeList: parseRemoveLists(items.removeList),
             spinnerDuration: Number(items.spinnerDuration) || DEFAULTS.spinnerDuration,
             hasSupabase: Boolean(items.supabaseUrl && items.supabaseKey)
         };
     }
 
-    AT.config = { DEFAULTS, MALSYNC_KEYS, load, parseListsConfig };
+    AT.config = { DEFAULTS, MALSYNC_KEYS, load, parseListsConfig, parseRemoveLists };
 })();

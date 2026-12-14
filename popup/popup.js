@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const { DEFAULTS, MALSYNC_KEYS, parseListsConfig } = AT.config;
+    const { DEFAULTS, MALSYNC_KEYS, parseListsConfig, parseRemoveLists } = AT.config;
     const ANILIST_CLIENT_ID = '53105';
     const DEFAULT_LIST_COLOR = '#00ffff';
     const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -89,6 +89,26 @@
        Listes colorées
        --------------------------------------------------------------------- */
 
+    /** Bouton ❌ commun aux lignes de listes : supprime la ligne puis sauvegarde. */
+    function createDeleteButton(row) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'config-list-delete';
+        deleteBtn.textContent = '❌';
+        deleteBtn.title = 'Supprimer';
+        deleteBtn.addEventListener('click', () => {
+            row.remove();
+            saveAnilistOptions();
+        });
+        return deleteBtn;
+    }
+
+    /** Premier nom de liste AniList pas encore utilisé dans les selects donnés. */
+    function firstFreeList(selector) {
+        const used = new Set(Array.from(document.querySelectorAll(selector), select => select.value));
+        return availableLists.find(name => !used.has(name)) || availableLists[0] || '';
+    }
+
     function createListRow({ name = '', color = DEFAULT_LIST_COLOR } = {}) {
         if (!HEX_COLOR.test(color)) color = DEFAULT_LIST_COLOR;
 
@@ -117,12 +137,6 @@
         hex.value = color;
         hex.maxLength = 7;
 
-        const deleteBtn = document.createElement('button');
-        deleteBtn.type = 'button';
-        deleteBtn.className = 'config-list-delete';
-        deleteBtn.textContent = '❌';
-        deleteBtn.title = 'Supprimer';
-
         swatch.addEventListener('click', () => (nativeColor.showPicker ? nativeColor.showPicker() : nativeColor.click()));
         nativeColor.addEventListener('input', () => {
             swatch.style.backgroundColor = nativeColor.value;
@@ -138,12 +152,8 @@
                 swatch.style.backgroundColor = value;
             }
         });
-        deleteBtn.addEventListener('click', () => {
-            row.remove();
-            saveAnilistOptions();
-        });
 
-        row.append(select, nativeColor, swatch, hex, deleteBtn);
+        row.append(select, nativeColor, swatch, hex, createDeleteButton(row));
         return row;
     }
 
@@ -165,14 +175,41 @@
     function refreshListSelects() {
         fillSelect($('notifList'), $('notifList').value);
         fillSelect($('crVfList'), $('crVfList').value, { allowEmpty: true });
-        fillSelect($('removeList'), $('removeList').value, { allowEmpty: true });
-        document.querySelectorAll('#listsContainer .config-list-name').forEach(select => fillSelect(select, select.value));
+        document.querySelectorAll('#listsContainer .config-list-name, #removeListsContainer .config-list-name')
+            .forEach(select => fillSelect(select, select.value));
     }
 
     $('addList').addEventListener('click', () => {
-        const used = new Set(readListRows().map(item => item.name));
-        const firstFree = availableLists.find(name => !used.has(name)) || availableLists[0] || '';
-        $('listsContainer').appendChild(createListRow({ name: firstFree }));
+        $('listsContainer').appendChild(createListRow({ name: firstFreeList('#listsContainer .config-list-name') }));
+    });
+
+    /* ---------------------------------------------------------------------
+       Listes à retirer automatiquement après la synchro
+       --------------------------------------------------------------------- */
+
+    function createRemoveListRow(name = '') {
+        const row = document.createElement('div');
+        row.className = 'config-list-row';
+
+        const select = document.createElement('select');
+        select.className = 'config-list-name';
+        fillSelect(select, name);
+
+        row.append(select, createDeleteButton(row));
+        return row;
+    }
+
+    function renderRemoveListRows(names) {
+        $('removeListsContainer').replaceChildren(...names.map(name => createRemoveListRow(name)));
+    }
+
+    /** Lit les listes à retirer depuis le DOM (sans doublons ni vides). */
+    function readRemoveListRows() {
+        return parseRemoveLists(Array.from(document.querySelectorAll('#removeListsContainer .config-list-name'), select => select.value));
+    }
+
+    $('addRemoveList').addEventListener('click', () => {
+        $('removeListsContainer').appendChild(createRemoveListRow(firstFreeList('#removeListsContainer .config-list-name')));
     });
 
     /* ---------------------------------------------------------------------
@@ -185,7 +222,7 @@
                 anilistUsername: $('anilistUsername').value.trim(),
                 notifList: $('notifList').value,
                 crVfList: $('crVfList').value,
-                removeList: $('removeList').value,
+                removeList: readRemoveListRows(),
                 supabaseUrl: $('supabaseUrl').value.trim().replace(/\/+$/, ''),
                 supabaseKey: $('supabaseKey').value.trim(),
                 tableName: $('tableName').value.trim() || DEFAULTS.tableName,
@@ -307,7 +344,7 @@
         $('isExpandedByDefault').checked = items.isExpandedByDefault;
         fillSelect($('notifList'), items.notifList);
         fillSelect($('crVfList'), items.crVfList, { allowEmpty: true });
-        fillSelect($('removeList'), items.removeList, { allowEmpty: true });
+        renderRemoveListRows(parseRemoveLists(items.removeList));
         renderListRows(parseListsConfig(items.listsConfig));
 
         // Vue MalSync
