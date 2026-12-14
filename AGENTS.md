@@ -25,7 +25,7 @@ scripts/api/historySync.js    AT.historySync.run(config) : activités AniList �
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
 background.js                 Service worker : rafraîchit le calendrier Crunchyroll à la demande (CORS)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
-scripts/anilist/core/         router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste)
+scripts/anilist/core/         router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)

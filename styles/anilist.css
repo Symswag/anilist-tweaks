@@ -71,6 +71,29 @@ span.release-status.custom-list-dot {
     box-shadow: var(--at-list-shadow) !important;
 }
 
+/* ---------- /animelist : tri par date de visionnage ---------- */
+
+/* Le DOM de Vue n'est pas déplacé : l'ordre passe par `order` (la vue cartes est déjà en grid) */
+.at-watch-sorted .medialist:not(.cards) .list-entries { display: flex; flex-direction: column; }
+.at-watch-sorted .medialist .list-entries > * { order: var(--at-watch-order, 0); }
+
+/* Les styles natifs des groupes de filtres sont scopés par Vue : on les reproduit */
+.filters .at-watch-sort { margin-top: 20px; }
+.at-watch-sort .group-header {
+    margin-bottom: 10px;
+    color: rgb(133, 150, 165);
+    font-size: 1.3rem; font-weight: 400;
+}
+
+/* Liste des choix : classes Element UI du tri natif, positionnée sous le sélecteur */
+.el-select-dropdown.at-watch-sort-dropdown {
+    position: absolute;
+    top: var(--at-dropdown-top); left: var(--at-dropdown-left);
+    min-width: var(--at-dropdown-width);
+    z-index: 2001;
+}
+.at-watch-sort-dropdown .el-select-dropdown__list { margin: 0; }
+
 /* ---------- Cartes : icônes natives "repeat" / "notes" (glassmorphism) ---------- */
 
 .entry-card .hover-icon.repeat,

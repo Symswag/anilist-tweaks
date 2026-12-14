@@ -13,6 +13,7 @@
 
     const config = await AT.config.load();
     AT.collection.configure(config);
+    AT.watchHistory.configure(config);
 
     (AT.features || []).forEach(feature => {
         try {

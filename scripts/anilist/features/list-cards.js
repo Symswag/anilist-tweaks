@@ -60,26 +60,12 @@
     (AT.features ??= []).push({
         name: 'list-cards',
         init(config) {
-            const supabase = AT.supabaseApi.createClient(config);
-            let datesPromise = null;
-
-            // Historique complet chargé une seule fois par page (null si indisponible)
-            function getDates() {
-                if (!supabase) return Promise.resolve(null);
-                datesPromise ??= supabase.getCompletionDates().catch(err => {
-                    console.error('[AniList Tweaks] Historique Supabase indisponible :', err);
-                    datesPromise = null;
-                    return null;
-                });
-                return datesPromise;
-            }
-
             AT.router.register(async route => {
                 if (!route.path.includes('/animelist')) return;
                 if (!document.querySelector('.entry-card')) return;
 
                 const [dates, collection] = await Promise.all([
-                    getDates(),
+                    AT.watchHistory.getDates(),
                     config.listsConfig.length ? AT.collection.get() : null
                 ]);
                 const customListMap = collection?.customListMap || null;
