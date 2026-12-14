@@ -4,6 +4,7 @@
    Le DOM géré par Vue n'est jamais déplacé : l'ordre est appliqué via la
    propriété CSS `order` (les listes passent en flex/grid quand le tri est actif).
    L'état actif est porté par <html> : Vue réécrit la classe de `.medialist`.
+   Le mode n'est pas mémorisé : chaque chargement repart sur "Désactivé".
    Un bouton charge toute la liste (AniList n'affiche les sections que par
    tranches de 30), pour que le tri porte sur tous les animes.
    ========================================================================== */
@@ -15,7 +16,6 @@
     const { el, animeIdFromHref } = AT.utils;
 
     const GROUP_ID = 'at-watch-sort';
-    const STORAGE_KEY = 'at-watch-sort';
     const SORTED_CLASS = 'at-watch-sorted';
 
     const MODES = [
@@ -32,12 +32,6 @@
 
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
-
-    /** Mode mémorisé sur anilist.co ('' = tri natif d'AniList). */
-    function loadMode() {
-        const mode = localStorage.getItem(STORAGE_KEY) || '';
-        return MODES.some(m => m.value === mode) ? mode : '';
-    }
 
     function entryMediaId(entry) {
         const link = entry.querySelector('.title a[href*="/anime/"]') || entry.querySelector('a[href*="/anime/"]');
@@ -123,7 +117,10 @@
         init(config) {
             if (!config.hasSupabase) return;
 
-            let mode = loadMode();
+            // Nettoie le mode mémorisé par les versions précédentes
+            localStorage.removeItem('at-watch-sort');
+
+            let mode = ''; // '' = tri natif d'AniList
 
             let loadingPath = null; // Page en cours de chargement complet (null = inactif)
             let dropdown = null; // Liste des choix, ouverte dans <body> comme celle d'AniList
@@ -248,8 +245,6 @@
 
             function setMode(value) {
                 mode = value;
-                if (value) localStorage.setItem(STORAGE_KEY, value);
-                else localStorage.removeItem(STORAGE_KEY);
 
                 const input = document.querySelector(`#${GROUP_ID} input`);
                 if (input) input.value = modeLabel(value);
