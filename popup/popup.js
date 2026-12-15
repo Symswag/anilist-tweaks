@@ -98,6 +98,7 @@
         deleteBtn.title = 'Supprimer';
         deleteBtn.addEventListener('click', () => {
             row.remove();
+            syncRemoveListOptions();
             saveAnilistOptions();
         });
         return deleteBtn;
@@ -177,6 +178,7 @@
         fillSelect($('crVfList'), $('crVfList').value, { allowEmpty: true });
         document.querySelectorAll('#listsContainer .config-list-name, #removeListsContainer .config-list-name')
             .forEach(select => fillSelect(select, select.value));
+        syncRemoveListOptions();
     }
 
     $('addList').addEventListener('click', () => {
@@ -194,6 +196,7 @@
         const select = document.createElement('select');
         select.className = 'config-list-name';
         fillSelect(select, name);
+        select.addEventListener('change', syncRemoveListOptions);
 
         row.append(select, createDeleteButton(row));
         return row;
@@ -201,6 +204,25 @@
 
     function renderRemoveListRows(names) {
         $('removeListsContainer').replaceChildren(...names.map(name => createRemoveListRow(name)));
+        syncRemoveListOptions();
+    }
+
+    /**
+     * Une même liste ne peut être choisie qu'une fois : on grise dans chaque select
+     * les listes déjà prises par les autres lignes, et on désactive le bouton
+     * d'ajout quand il ne reste plus aucune liste libre.
+     */
+    function syncRemoveListOptions() {
+        const selects = Array.from(document.querySelectorAll('#removeListsContainer .config-list-name'));
+        selects.forEach(select => {
+            const takenElsewhere = new Set(selects.filter(other => other !== select).map(other => other.value));
+            Array.from(select.options).forEach(option => {
+                option.disabled = option.value !== '' && takenElsewhere.has(option.value);
+            });
+        });
+
+        const used = new Set(selects.map(select => select.value));
+        $('addRemoveList').disabled = availableLists.length > 0 && availableLists.every(name => used.has(name));
     }
 
     /** Lit les listes à retirer depuis le DOM (sans doublons ni vides). */
@@ -209,7 +231,12 @@
     }
 
     $('addRemoveList').addEventListener('click', () => {
-        $('removeListsContainer').appendChild(createRemoveListRow(firstFreeList('#removeListsContainer .config-list-name')));
+        const used = new Set(Array.from(document.querySelectorAll('#removeListsContainer .config-list-name'), select => select.value));
+        const freeList = availableLists.find(name => !used.has(name));
+        // Toutes les listes sont déjà choisies : rien à ajouter
+        if (availableLists.length && !freeList) return;
+        $('removeListsContainer').appendChild(createRemoveListRow(freeList || ''));
+        syncRemoveListOptions();
     });
 
     /* ---------------------------------------------------------------------
