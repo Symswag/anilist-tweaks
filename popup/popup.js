@@ -1,6 +1,6 @@
 /* ==========================================================================
    POPUP DE CONFIGURATION (AniList Tweaks + MalSync Auto)
-   Dépend de scripts/common/config.js et scripts/api/anilistApi.js.
+   Dépend de scripts/common/config.js, scripts/api/anilistApi.js et scripts/api/supabaseManagement.js.
    ========================================================================== */
 
 (function () {
@@ -252,11 +252,13 @@
                 removeList: readRemoveListRows(),
                 supabaseUrl: $('supabaseUrl').value.trim().replace(/\/+$/, ''),
                 supabaseKey: $('supabaseKey').value.trim(),
+                supabaseProjectName,
                 tableName: $('tableName').value.trim() || DEFAULTS.tableName,
                 spinnerDuration: clampNumber($('spinnerDuration'), DEFAULTS.spinnerDuration),
                 isExpandedByDefault: $('isExpandedByDefault').checked,
                 listsConfig: JSON.stringify(readListRows())
             });
+            renderSupabaseStatus();
             showStatus('Configuration sauvegardée !');
         } catch (err) {
             console.error('[AniList Tweaks] Sauvegarde impossible :', err);
@@ -265,8 +267,13 @@
     }
 
     $('saveAnilist').addEventListener('click', saveAnilistOptions);
-    // Les identifiants Supabase sont enregistrés dès qu'on quitte le champ
-    ['supabaseUrl', 'supabaseKey', 'tableName'].forEach(id => $(id).addEventListener('change', saveAnilistOptions));
+    // Les réglages Supabase sont enregistrés dès qu'on quitte le champ ;
+    // une saisie manuelle de l'URL ou de la clé remplace le projet choisi via OAuth
+    ['supabaseUrl', 'supabaseKey'].forEach(id => $(id).addEventListener('change', () => {
+        supabaseProjectName = '';
+        saveAnilistOptions();
+    }));
+    $('tableName').addEventListener('change', saveAnilistOptions);
     $('spinnerDuration').addEventListener('change', () => clampNumber($('spinnerDuration'), DEFAULTS.spinnerDuration));
 
     /* ---------------------------------------------------------------------
@@ -344,6 +351,127 @@
     });
 
     /* ---------------------------------------------------------------------
+       Connexion Supabase (OAuth + choix du projet)
+       --------------------------------------------------------------------- */
+
+    // Nom du projet configuré via OAuth ('' = configuration manuelle)
+    let supabaseProjectName = '';
+
+    function isSupabaseConfigured() {
+        return Boolean($('supabaseUrl').value.trim() && $('supabaseKey').value.trim());
+    }
+
+    function setSupabaseStatus(message, state = '') {
+        const status = $('supabaseStatus');
+        status.textContent = message;
+        status.classList.toggle('is-connected', state === 'connected');
+        status.classList.toggle('is-error', state === 'error');
+    }
+
+    /** Affiche l'état réel de la configuration enregistrée. */
+    function renderSupabaseStatus() {
+        const configured = isSupabaseConfigured();
+        $('supabaseAuthBtn').textContent = configured ? 'Se déconnecter' : 'Se connecter avec Supabase';
+        if (!configured) {
+            setSupabaseStatus('Non configuré');
+            return;
+        }
+        let label = supabaseProjectName;
+        if (!label) {
+            try { label = new URL($('supabaseUrl').value.trim()).hostname; } catch { label = 'projet manuel'; }
+        }
+        setSupabaseStatus(`Connecté ✓ — ${label}`, 'connected');
+    }
+
+    function hideProjectPicker() {
+        $('supabaseProjectPicker').hidden = true;
+        $('supabaseProject').replaceChildren();
+    }
+
+    /** Configure le projet choisi : clé publique, création de la table puis sauvegarde. */
+    async function useSupabaseProject(ref, name) {
+        setSupabaseStatus(`Configuration de « ${name} »…`);
+        const tableName = $('tableName').value.trim() || DEFAULTS.tableName;
+        const { supabaseUrl, supabaseKey } = await AT.supabaseManagement.setupProject(ref, tableName);
+
+        $('supabaseUrl').value = supabaseUrl;
+        $('supabaseKey').value = supabaseKey;
+        $('tableName').value = tableName;
+        supabaseProjectName = name;
+        hideProjectPicker();
+        // Le token de gestion ne sert plus : seule la clé publique est conservée
+        await AT.supabaseManagement.clearSession();
+        await saveAnilistOptions();
+    }
+
+    /** Liste les projets du compte ; s'il n'y en a qu'un seul actif, il est choisi directement. */
+    async function showSupabaseProjects() {
+        setSupabaseStatus('Chargement des projets…');
+        const projects = await AT.supabaseManagement.listProjects();
+        if (!projects.length) {
+            setSupabaseStatus('Aucun projet : crée-en un sur supabase.com puis reconnecte-toi.', 'error');
+            return;
+        }
+
+        const active = projects.filter(project => project.status === 'ACTIVE_HEALTHY');
+        if (projects.length === 1 && active.length === 1) {
+            await useSupabaseProject(active[0].ref, active[0].name);
+            return;
+        }
+
+        const select = $('supabaseProject');
+        select.replaceChildren(...projects.map(project => {
+            const paused = project.status !== 'ACTIVE_HEALTHY';
+            const option = new Option(`${project.name}${paused ? ' (en pause)' : ''}`, project.ref);
+            option.disabled = paused;
+            option.dataset.name = project.name;
+            return option;
+        }));
+        select.value = active[0]?.ref || '';
+        $('supabaseProjectPicker').hidden = false;
+        setSupabaseStatus('Choisis le projet à utiliser :');
+    }
+
+    /** Exécute une étape Supabase en affichant ses erreurs dans le bloc. */
+    async function runSupabaseStep(step) {
+        const buttons = [$('supabaseAuthBtn'), $('supabaseUseProject')];
+        buttons.forEach(btn => { btn.disabled = true; });
+        try {
+            await step();
+        } catch (err) {
+            console.error('[AniList Tweaks] Supabase :', err);
+            if (err.needsLogin) hideProjectPicker();
+            setSupabaseStatus(err.message, 'error');
+        } finally {
+            buttons.forEach(btn => { btn.disabled = false; });
+        }
+    }
+
+    $('supabaseAuthBtn').addEventListener('click', () => runSupabaseStep(async () => {
+        if (isSupabaseConfigured()) {
+            $('supabaseUrl').value = '';
+            $('supabaseKey').value = '';
+            supabaseProjectName = '';
+            hideProjectPicker();
+            await AT.supabaseManagement.clearSession();
+            await saveAnilistOptions();
+            return;
+        }
+
+        setSupabaseStatus('Connexion dans la fenêtre Supabase…');
+        // Le flux OAuth tourne dans le service worker : il aboutit même si le popup se ferme
+        const response = await chrome.runtime.sendMessage({ type: 'at:supabase-login' });
+        if (!response?.ok) throw new Error(response?.error || 'Connexion impossible.');
+        await showSupabaseProjects();
+    }));
+
+    $('supabaseUseProject').addEventListener('click', () => runSupabaseStep(async () => {
+        const option = $('supabaseProject').selectedOptions[0];
+        if (!option) return;
+        await useSupabaseProject(option.value, option.dataset.name);
+    }));
+
+    /* ---------------------------------------------------------------------
        MalSync Auto : sauvegarde immédiate à chaque modification
        --------------------------------------------------------------------- */
 
@@ -367,6 +495,8 @@
         $('supabaseUrl').value = items.supabaseUrl;
         $('supabaseKey').value = items.supabaseKey;
         $('tableName').value = items.tableName;
+        supabaseProjectName = items.supabaseProjectName;
+        renderSupabaseStatus();
         $('spinnerDuration').value = items.spinnerDuration;
         $('isExpandedByDefault').checked = items.isExpandedByDefault;
         fillSelect($('notifList'), items.notifList);
@@ -380,6 +510,11 @@
             if (input.type === 'checkbox') input.checked = Boolean(items[key]);
             else input.value = items[key];
         });
+
+        // Connexion Supabase terminée alors que le popup était fermé : on reprend au choix du projet
+        if (!isSupabaseConfigured() && await AT.supabaseManagement.getAccessToken()) {
+            runSupabaseStep(showSupabaseProjects);
+        }
 
         setConnectedUI(Boolean(items.anilistToken));
         if (items.anilistToken && !(await loadViewer())) {

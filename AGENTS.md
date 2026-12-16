@@ -22,8 +22,9 @@ scripts/common/utils.js       AT.utils : el, svgIcon, escapeHtml, injectStyle, d
 scripts/api/anilistApi.js     AT.anilistApi : client GraphQL AniList (cache de promesses, token optionnel/obligatoire)
 scripts/api/supabaseApi.js    AT.supabaseApi.createClient(config) → null si Supabase n'est pas configuré
 scripts/api/historySync.js    AT.historySync.run(config) : activités AniList → upsert Supabase (lève une erreur en cas d'échec)
+scripts/api/supabaseManagement.js AT.supabaseManagement : connexion OAuth Supabase (client enregistré dynamiquement), choix du projet, clé publique, création de la table — popup + service worker uniquement
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
-background.js                 Service worker : rafraîchit le calendrier Crunchyroll à la demande (CORS)
+background.js                 Service worker : calendrier Crunchyroll à la demande (CORS) et flux OAuth Supabase (survit à la fermeture du popup)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
 scripts/anilist/core/         router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co

@@ -22,6 +22,7 @@
         // --- Supabase / Sync vidéo ---
         supabaseUrl: '',
         supabaseKey: '',
+        supabaseProjectName: '', // Nom du projet choisi via « Se connecter avec Supabase » ('' = saisie manuelle)
         tableName: 'anime_history',
         spinnerDuration: 3,
 

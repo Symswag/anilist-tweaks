@@ -20,8 +20,8 @@
         <h3>AniList Tweaks</h3>
         
         <div class="al-block-auth">
-            <label id="anilistAuthLabel">Compte AniList</label>
-            <button type="button" id="anilistAuthBtn">Se connecter à AniList</button>
+            <label id="anilistAuthLabel" class="al-block-title">Compte AniList</label>
+            <button type="button" id="anilistAuthBtn" class="auth-btn">Se connecter à AniList</button>
             <span id="anilistStatus">Non connecté</span>
         </div>
         
@@ -42,12 +42,26 @@
         <div id="removeListsContainer"></div>
         <button type="button" id="addRemoveList" class="add-btn">➕ Ajouter une liste</button>
 
-        <label for="supabaseUrl">URL Supabase</label>
-        <input type="text" id="supabaseUrl">
-        <label for="supabaseKey">Clé Anonyme Supabase</label>
-        <input type="password" id="supabaseKey" autocomplete="off">
-        <label for="tableName">Nom de la table</label>
-        <input type="text" id="tableName" placeholder="anime_history">
+        <div class="al-block-auth sb-block">
+            <label class="al-block-title">Historique Supabase</label>
+            <button type="button" id="supabaseAuthBtn" class="auth-btn">Se connecter avec Supabase</button>
+            <span id="supabaseStatus">Non configuré</span>
+
+            <div id="supabaseProjectPicker" class="sb-picker" hidden>
+                <select id="supabaseProject"></select>
+                <button type="button" id="supabaseUseProject" class="auth-btn">Utiliser ce projet</button>
+            </div>
+
+            <details class="sb-advanced">
+                <summary>Réglages avancés</summary>
+                <label for="tableName">Nom de la table</label>
+                <input type="text" id="tableName" placeholder="anime_history">
+                <label for="supabaseUrl">URL Supabase (saisie manuelle)</label>
+                <input type="text" id="supabaseUrl" placeholder="https://xxxx.supabase.co">
+                <label for="supabaseKey">Clé publique (anon)</label>
+                <input type="password" id="supabaseKey" autocomplete="off">
+            </details>
+        </div>
               
         <label for="spinnerDuration">Date Sync delay (seconds)</label>
         
@@ -106,6 +120,7 @@
 
     <script src="../scripts/common/config.js"></script>
     <script src="../scripts/api/anilistApi.js"></script>
+    <script src="../scripts/api/supabaseManagement.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

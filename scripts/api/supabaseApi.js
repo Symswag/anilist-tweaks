@@ -16,7 +16,10 @@
         if (!supabaseUrl || !supabaseKey) return null;
 
         const baseUrl = `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/${encodeURIComponent(tableName || 'anime_history')}`;
-        const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
+        // Les nouvelles clés « sb_publishable_… » ne sont pas des JWT : seul l'en-tête apikey est envoyé
+        const headers = supabaseKey.startsWith('sb_')
+            ? { apikey: supabaseKey }
+            : { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
 
         async function request(query = '', options = {}) {
             const response = await fetch(`${baseUrl}${query}`, {

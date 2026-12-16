@@ -17,8 +17,8 @@ input[type="text"], input[type="password"] { box-sizing: border-box; width: 100%
 input[type="text"]:focus, input[type="password"]:focus { outline: none; border-color: #3db4f2; }
 input[type="number"] { box-sizing: border-box; width: 75px; font-size: 0.9rem; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#anilistAuthBtn { box-sizing: border-box; padding: 6px 12px; border-radius: 4px; border: none; background: #3db4f2; color: #11161d; font-weight: bold; cursor: pointer; transition: background 0.2s; }
-#anilistAuthBtn:hover { background: #3ecf8e; }
+.auth-btn { box-sizing: border-box; padding: 6px 12px; border-radius: 4px; border: none; background: #3db4f2; color: #11161d; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+.auth-btn:hover { background: #3ecf8e; }
 input[type="text"]:disabled, button:disabled { background: rgba(61, 180, 242, 0.3); cursor: not-allowed; }
 input[type="color"] { padding: 0; border: none; border-radius: 4px; background: transparent; cursor: pointer; }
 
@@ -58,7 +58,7 @@ select { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; bor
 }
 
 /* Ligne 1 : Le label prend toute la largeur et se centre */
-.al-block-auth #anilistAuthLabel {
+.al-block-auth .al-block-title {
     flex: 0 0 100%;
     text-align: center;
     font-weight: 600;
@@ -66,7 +66,7 @@ select { box-sizing: border-box; width: 100%; padding: 6px; margin-top: 4px; bor
 }
 
 /* Ligne 2 : Le bouton et le statut s'alignent naturellement */
-.al-block-auth #anilistAuthBtn {
+.al-block-auth .auth-btn {
     cursor: pointer;
 }
 
@@ -159,6 +159,17 @@ hr { border: 0; border-top: 1px solid rgba(255,255,255,0.05); margin: 12px 0; }
 .config-list-row input.config-list-hex { width: 72px; margin-top: 0; padding: 4px 6px; font-size: 12px; }
 .config-list-hex.is-invalid { border-color: #e13333; }
 
-#anilistStatus.is-connected { color: #3ecf8e; }
+#anilistStatus.is-connected, #supabaseStatus.is-connected { color: #3ecf8e; }
+#supabaseStatus.is-error { color: #e13333; }
+
+/* Bloc Supabase : choix du projet et réglages avancés */
+.sb-block { margin-top: 15px; gap: 12px; }
+.sb-block #supabaseStatus { flex: 0 0 100%; text-align: center; font-size: 0.9em; }
+.sb-picker { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; }
+.sb-picker[hidden] { display: none; }
+.sb-picker select { margin-top: 0; }
+.sb-advanced { flex: 0 0 100%; font-size: 0.85rem; }
+.sb-advanced summary { cursor: pointer; color: #9fadbd; }
+.sb-advanced summary:hover { color: #fff; }
 #status.is-error { color: #e13333; }
 #status.is-success { color: #3ecf8e; }
