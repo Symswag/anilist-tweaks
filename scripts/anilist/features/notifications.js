@@ -185,17 +185,21 @@
             const unseen = releasesBySeries.get(seriesId).filter(release => episodeRank(release, entry.media) > (entry.progress || 0));
             if (!unseen.length) return;
 
+            // Le plus récemment sorti n'est pas forcément le plus avancé (ex. ép. 13-14
+            // publiés après 15-16) : le numéro affiché et le lien suivent l'épisode le plus haut
             const latest = unseen[0];
-            const latestRank = episodeRank(latest, entry.media);
+            const furthest = unseen.reduce((best, release) =>
+                episodeRank(release, entry.media) > episodeRank(best, entry.media) ? release : best);
+            const furthestRank = episodeRank(furthest, entry.media);
             const ago = formatDuration((Date.now() - latest.releasedAt) / 1000);
             const msg = unseen.length > 1
-                ? `${unseen.length} épisodes en VF (jusqu'à l'ép. ${latestRank}) · il y a ${ago}`
-                : `Épisode ${latestRank} en VF · il y a ${ago}`;
+                ? `${unseen.length} épisodes en VF (jusqu'à l'ép. ${furthestRank}) · il y a ${ago}`
+                : `Épisode ${furthestRank} en VF · il y a ${ago}`;
 
             notifs.push({
                 // La clé change à chaque nouvel épisode : une fermeture ne vaut que pour celui-ci
                 key: `vf:${entry.media.id}:${latest.id}`,
-                href: latest.url,
+                href: furthest.url,
                 external: true,
                 title: entry.media.title?.userPreferred || latest.seriesTitle,
                 cover: entry.media.coverImage?.medium,
