@@ -73,8 +73,8 @@
         createStreamingSite({
             name: 'Anime-sama',
             color: '#000000',
-            domain: 'https://anime-sama.to',
-            searchUrl: 'https://anime-sama.to/catalogue/?search='
+            domain: 'https://anime-sama.tv',
+            searchUrl: 'https://anime-sama.tv/catalogue/?search='
         }),
         createStreamingSite({
             name: 'FRAnime',

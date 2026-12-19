@@ -19,7 +19,7 @@
         { name: 'Crunchyroll', domain: 'crunchyroll.com' },
         { name: 'ADN', domain: 'animationdigitalnetwork.com' },
         { name: 'Voir-anime', domain: 'voir-anime.to', isIframe: true },
-        { name: 'Anime-Sama', domain: 'anime-sama.to', isIframe: true }
+        { name: 'Anime-Sama', domain: 'anime-sama.tv', isIframe: true }
     ];
 
     const OVERLAY_CSS = `
