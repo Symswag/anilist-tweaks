@@ -92,7 +92,8 @@
                         idMal
                         status
                         episodes
-                        title { userPreferred }
+                        title { userPreferred romaji english native }
+                        startDate { year month day }
                         coverImage { medium }
                         nextAiringEpisode { episode timeUntilAiring airingAt }
                         externalLinks { url }

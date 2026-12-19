@@ -1,9 +1,11 @@
 /* ==========================================================================
-   MODULE API CRUNCHYROLL (calendrier des sorties VF)
+   MODULE API CRUNCHYROLL (calendrier des sorties VF + VF par saison)
    Mêmes requêtes que la page https://www.crunchyroll.com/fr/releasecalendar :
    un jeton anonyme (client "cr_web") puis /content/v2/discover/browse.
    Le résultat, réduit aux épisodes en audio français, est mis en cache dans
    chrome.storage.local pour être lu par les notifications sur anilist.co.
+   Le nombre d'épisodes doublés de chaque saison permet de dire si la VF
+   d'un anime est complète ou encore en cours.
    Utilisé par le service worker (background.js) et par le content script
    de crunchyroll.com : aucune dépendance au DOM.
    ========================================================================== */
@@ -27,7 +29,8 @@
     // Langues audio des séries (VF disponible ou non), revérifiées chaque jour
     const SERIES_KEY = 'crSeriesVf';
     const SERIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-    const SERIES_BATCH = 50;
+    // VF en cours de sortie : revérifiée toutes les 3 h
+    const SERIES_DUBBING_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
     let token = null;      // { value, expiresAt }
     let refreshing = null; // Promesse du rafraîchissement en cours
@@ -166,9 +169,13 @@
         return refreshing;
     }
 
-    /* ---------- VF disponible par série ---------- */
+    /* ---------- VF par série et par saison ---------- */
 
-    /** Séries dont la VF est connue : { series: { [id]: { vf, checkedAt } }, wanted: [ids] }. */
+    /**
+     * Séries dont la VF est connue :
+     * { series: { [id]: { vf, seasons: [{ id, title, number, total, vf, startsAt }], checkedAt } }, wanted: [ids] }.
+     * `total` : épisodes disponibles dans la saison, `vf` : ceux qui ont un doublage français.
+     */
     async function readSeriesVf() {
         const { [SERIES_KEY]: cache } = await chrome.storage.local.get(SERIES_KEY);
         return {
@@ -177,36 +184,65 @@
         };
     }
 
+    /** Une VF en cours de sortie est revérifiée plus souvent qu'une VF terminée (ou absente). */
     function isSeriesStale(info) {
-        return !info || Date.now() - (info.checkedAt || 0) > SERIES_MAX_AGE_MS;
+        // Ancien format (sans le détail des saisons) : à recharger
+        if (!info || !Array.isArray(info.seasons)) return true;
+        const dubbing = info.seasons.some(season => season.vf > 0 && season.vf < season.total);
+        const maxAge = dubbing ? SERIES_DUBBING_MAX_AGE_MS : SERIES_MAX_AGE_MS;
+        return Date.now() - (info.checkedAt || 0) > maxAge;
     }
 
-    /** Langues audio des séries demandées : { [id]: true/false } (VF présente ou non). */
-    async function fetchSeriesVf(seriesIds) {
-        const accessToken = await getToken();
-        const result = {};
-        for (let i = 0; i < seriesIds.length; i += SERIES_BATCH) {
-            const ids = seriesIds.slice(i, i + SERIES_BATCH);
-            const response = await fetch(`${BASE_URL}/content/v2/cms/objects/${ids.join(',')}?locale=fr-FR`, {
-                credentials: 'include',
-                headers: { Authorization: `Bearer ${accessToken}` }
-            });
-            if (response.status === 401) token = null;
-            if (!response.ok) throw new Error(`Séries Crunchyroll indisponibles (HTTP ${response.status})`);
+    async function getJson(path, accessToken) {
+        const response = await fetch(`${BASE_URL}${path}`, {
+            credentials: 'include',
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (response.status === 401) token = null;
+        // Série retirée du catalogue
+        if (response.status === 404) return { data: [] };
+        if (!response.ok) throw new Error(`Séries Crunchyroll indisponibles (HTTP ${response.status})`);
+        return response.json();
+    }
 
-            const data = await response.json();
-            (data.data || []).forEach(item => {
-                const locales = item.series_metadata?.audio_locales || item.audio_locales || [];
-                result[String(item.id).toUpperCase()] = locales.includes(AUDIO_LOCALE);
+    function hasFrenchAudio(episode) {
+        return episode.audio_locale === AUDIO_LOCALE
+            || (episode.versions || []).some(version => version.audio_locale === AUDIO_LOCALE);
+    }
+
+    /**
+     * Saisons d'une série avec leur nombre d'épisodes en VF.
+     * Crunchyroll renvoie les saisons en version originale ; chaque épisode liste
+     * ses versions audio, ce qui permet de compter les épisodes doublés.
+     */
+    async function fetchSeriesSeasons(seriesId, accessToken) {
+        const { data: seasons = [] } = await getJson(`/content/v2/cms/series/${seriesId}/seasons?locale=fr-FR`, accessToken);
+        const result = [];
+        for (const season of seasons) {
+            // Ancien format : les doublages sont des saisons à part, liées à la VO par `versions`
+            const original = (season.versions || []).find(version => version.original);
+            if (original && original.guid !== season.id) continue;
+            // Saison doublée sans lien vers sa VO : ses épisodes sont déjà comptés dans la VO
+            if (!original && season.audio_locale === AUDIO_LOCALE && seasons.length > 1) continue;
+
+            const { data: episodes = [] } = await getJson(`/content/v2/cms/seasons/${season.id}/episodes?locale=fr-FR`, accessToken);
+            const dates = episodes
+                .map(episode => Date.parse(episode.episode_air_date || episode.premium_available_date || ''))
+                .filter(Number.isFinite);
+            result.push({
+                id: season.id,
+                title: season.title || '',
+                number: season.season_number ?? null,
+                total: episodes.length,
+                vf: episodes.filter(hasFrenchAudio).length,
+                startsAt: dates.length ? Math.min(...dates) : null
             });
-            // Série introuvable (retirée du catalogue) : pas de VF
-            ids.forEach(id => { result[id] ??= false; });
         }
         return result;
     }
 
     /**
-     * Vérifie les séries inconnues ou vérifiées il y a plus de 24 h.
+     * Vérifie les séries inconnues ou dont les données sont trop anciennes.
      * En cas d'échec, les IDs restent dans `wanted` pour que la page
      * crunchyroll.com (qui passe Cloudflare) fasse la vérification.
      */
@@ -217,13 +253,15 @@
         if (!ids.length) return cache;
 
         try {
-            const found = await fetchSeriesVf(ids);
-            const checkedAt = Date.now();
-            Object.entries(found).forEach(([id, vf]) => { cache.series[id] = { vf, checkedAt }; });
-            cache.wanted = cache.wanted.filter(id => !(id in found));
+            const accessToken = await getToken();
+            for (const id of ids) {
+                const seasons = await fetchSeriesSeasons(id, accessToken);
+                cache.series[id] = { vf: seasons.some(season => season.vf > 0), seasons, checkedAt: Date.now() };
+                cache.wanted = cache.wanted.filter(wantedId => wantedId !== id);
+            }
         } catch (err) {
             console.warn('[AniList Tweaks] VF des séries Crunchyroll :', err);
-            cache.wanted = [...new Set([...cache.wanted, ...ids])];
+            cache.wanted = [...new Set([...cache.wanted, ...ids.filter(id => isSeriesStale(cache.series[id]))])];
         }
         await chrome.storage.local.set({ [SERIES_KEY]: cache });
         return cache;

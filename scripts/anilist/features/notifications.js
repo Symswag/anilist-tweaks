@@ -1,89 +1,128 @@
 /* ==========================================================================
-   NOTIFICATIONS (TOASTS)
-   1. Fin de diffusion, pour les anime de la liste "notifList" :
-      - VERT   : l'anime est complètement sorti
-      - JAUNE  : dernier épisode dans moins de 6 h
-      - ORANGE : dernier épisode dans moins de 24 h
-      - ROUGE  : dernier épisode dans moins de 72 h
-      Une notification fermée ne réapparaît pas le jour même (pour un même type).
-      Un badge « VF » s'ajoute si la série Crunchyroll liée a un doublage français.
-   2. Sorties VF Crunchyroll, pour les anime de la liste "crVfList" :
-      - BLEU   : nouvel épisode en VF, pas encore vu d'après la progression AniList
-      Le lien se fait par l'ID de série Crunchyroll présent dans les liens
-      externes AniList. Une notification fermée ne revient qu'au prochain épisode.
+   CENTRE DE NOTIFICATIONS
+   Une cloche en bas à droite d'anilist.co, avec le nombre de notifications
+   non lues, ouvre un panneau qui les regroupe :
+   1. Nouveaux épisodes en VF, pour les anime de la liste "crVfList" :
+      - Crunchyroll : calendrier des sorties VF (7 derniers jours)
+      - ADN : dernier épisode doublé de la saison, vu depuis moins de 7 jours
+      Un épisode déjà vu d'après la progression AniList n'est pas signalé.
+   2. Fin de diffusion, pour les anime de la liste "notifList" :
+      - JAUNE / ORANGE / ROUGE : dernier épisode dans moins de 6 h / 24 h / 72 h
+      - VERT : l'anime est complètement sorti
+      Chaque anime affiche l'état de sa VF par plateforme (Crunchyroll, ADN,
+      Netflix) : complète, à jour, en cours (8/12) ou absente.
+   Une notification lue ou masquée le reste tant qu'elle ne change pas d'état
+   (nouveau palier du compte à rebours, VF devenue complète, nouvel épisode).
    ========================================================================== */
 
 (function () {
     'use strict';
 
     const AT = (globalThis.AT ??= {});
-    const { el, formatDuration } = AT.utils;
+    const { el, svgIcon, formatDuration } = AT.utils;
 
-    const STORAGE_KEY = 'anilist_notifs_dismissed';
-    const MAX_TOASTS = 5;
+    // Lus / masqués : { read: { [key]: signature }, hidden: { [key]: signature } }
+    const STATE_KEY = 'at_notif_state';
+    const LEGACY_KEY = 'anilist_notifs_dismissed'; // Ancienne mémoire des toasts
     const REFRESH_INTERVAL_MS = 60 * 1000;
-    // Délai avant de redemander la VF d'une série (évite de boucler si Crunchyroll échoue)
-    const VF_REQUEST_INTERVAL_MS = 60 * 60 * 1000;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    // Fenêtre des sorties VF signalées (même durée que le calendrier Crunchyroll)
+    const VF_RELEASE_WINDOW_MS = 7 * DAY_MS;
 
     // Seuils (en secondes avant la diffusion du dernier épisode)
     const COUNTDOWN_LEVELS = [[6 * 3600, 'yellow'], [24 * 3600, 'orange'], [72 * 3600, 'red']];
 
-    // Ordre de préférence quand plusieurs saisons partagent la même série Crunchyroll
+    // Ordre de préférence quand plusieurs saisons partagent la même série
     const STATUS_PRIORITY = ['CURRENT', 'REPEATING', 'PAUSED', 'PLANNING', 'DROPPED', 'COMPLETED'];
+    // Statuts AniList pour lesquels on guette les sorties VF sur ADN
+    const ADN_WATCH_STATUSES = new Set(['CURRENT', 'REPEATING', 'PAUSED', 'PLANNING']);
 
-    let queue = [];
-    const vfRequestedAt = new Map(); // ID de série Crunchyroll -> date de la dernière demande
+    const SECTIONS = [
+        { id: 'vf', title: 'Nouveaux épisodes en VF' },
+        { id: 'countdown', title: 'Dernier épisode bientôt' },
+        { id: 'finished', title: 'Diffusion terminée' }
+    ];
 
-    /* ---------- Mémoire des notifications fermées (localStorage d'anilist.co) ---------- */
+    const FILTERS = [
+        { id: 'all', label: 'Tout', sections: ['vf', 'countdown', 'finished'] },
+        { id: 'vf', label: 'Sorties VF', sections: ['vf'] },
+        { id: 'airing', label: 'Diffusion', sections: ['countdown', 'finished'] }
+    ];
 
-    function readDismissed() {
+    const ICONS = {
+        bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+        close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+        restore: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18z'
+    };
+
+    /* ---------- Mémoire des notifications lues / masquées (localStorage d'anilist.co) ---------- */
+
+    function readState() {
         try {
-            const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-            return parsed && typeof parsed === 'object' ? parsed : {};
+            const parsed = JSON.parse(localStorage.getItem(STATE_KEY) || '{}');
+            return {
+                read: parsed?.read && typeof parsed.read === 'object' ? parsed.read : {},
+                hidden: parsed?.hidden && typeof parsed.hidden === 'object' ? parsed.hidden : {}
+            };
         } catch {
-            return {};
+            return { read: {}, hidden: {} };
         }
     }
 
-    function writeDismissed(dismissed) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(dismissed));
+    function writeState(state) {
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
     }
 
-    /**
-     * Vrai si la notification a été fermée : définitivement pour une notification
-     * `persistent` (sortie VF), sinon seulement pour aujourd'hui.
-     */
-    function isDismissed(dismissed, key, type, persistent) {
-        const past = dismissed[key];
-        if (!past || typeof past !== 'object') return false;
-        if (persistent) return true;
-        if (new Date(past.timestamp).toDateString() !== new Date().toDateString()) return false;
-        // Une fois l'anime terminé (vert) fermé, plus rien ne s'affiche pour la journée
-        // (toLowerCase : compatibilité avec les anciennes valeurs "GREEN", "RED"...)
-        const pastType = String(past.type || '').toLowerCase();
-        return pastType === 'green' || pastType === type;
+    function isRead(state, notif) {
+        return state.read[notif.key] === notif.sig;
     }
 
-    function isNotifDismissed(dismissed, notif) {
-        return isDismissed(dismissed, notif.key, notif.type, notif.persistent);
+    function isHidden(state, notif) {
+        return state.hidden[notif.key] === notif.sig;
     }
 
-    /** Supprime les entrées qui ne correspondent plus à aucune notification possible. */
-    function pruneDismissed(validKeys) {
-        const dismissed = readDismissed();
-        const staleKeys = Object.keys(dismissed).filter(key => !validKeys.has(key));
-        if (staleKeys.length) {
-            staleKeys.forEach(key => delete dismissed[key]);
-            writeDismissed(dismissed);
+    /** Oublie les notifications qui n'existent plus. */
+    function pruneState(validKeys) {
+        const state = readState();
+        let changed = false;
+        ['read', 'hidden'].forEach(bucket => {
+            Object.keys(state[bucket]).forEach(key => {
+                if (validKeys.has(key)) return;
+                delete state[bucket][key];
+                changed = true;
+            });
+        });
+        if (changed) writeState(state);
+    }
+
+    /* ---------- Formatage ---------- */
+
+    function formatAgo(timestamp) {
+        const seconds = Math.max(0, (Date.now() - timestamp) / 1000);
+        if (seconds < 60) return "à l'instant";
+        if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
+        if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
+        return `il y a ${Math.floor(seconds / 86400)} j`;
+    }
+
+    /** Phrase décrivant la meilleure VF disponible (anime terminé). */
+    function vfSummary(vf) {
+        const best = vf?.best;
+        if (!best || best.state === 'pending') return vf?.platforms.length ? 'Vérification de la VF…' : '';
+        switch (best.state) {
+            case 'complete': return `VF complète sur ${best.name}`;
+            case 'uptodate': return `VF à jour sur ${best.name}`;
+            case 'partial': return `VF en cours : ${best.vf}/${best.target} sur ${best.name}`;
+            case 'available': return `VF disponible sur ${best.name}`;
+            default: return 'Pas de VF pour le moment';
         }
-        return dismissed;
     }
 
     /* ---------- Calcul : fin de diffusion ---------- */
 
     function computeAiringNotification(media) {
         if (media.status === 'FINISHED') {
-            return { type: 'green', msg: 'Est complètement sorti !' };
+            return { section: 'finished', type: 'green', msg: 'Diffusion terminée', order: 0 };
         }
 
         const next = media.nextAiringEpisode;
@@ -91,46 +130,35 @@
 
         const secondsLeft = Math.max(0, next.airingAt - Date.now() / 1000);
         const level = COUNTDOWN_LEVELS.find(([max]) => secondsLeft <= max);
-        return level ? { type: level[1], msg: `Dernier épisode dans ${formatDuration(secondsLeft)} !` } : null;
+        return level
+            ? { section: 'countdown', type: level[1], msg: `Dernier épisode dans ${formatDuration(secondsLeft)}`, order: secondsLeft }
+            : null;
     }
 
-    /** IDs des séries Crunchyroll présentes dans les liens externes AniList. */
-    function crunchyrollSeriesIds(media) {
-        if (!AT.crunchyrollApi) return [];
-        return [...new Set((media.externalLinks || [])
-            .map(link => AT.crunchyrollApi.seriesIdFromUrl(link.url))
-            .filter(Boolean))];
-    }
-
-    /**
-     * `seriesVf` : cache { [seriesId]: { vf } } ; `missing` reçoit les séries
-     * à vérifier auprès de Crunchyroll.
-     */
-    function airingNotifications(list, seriesVf, missing) {
+    function airingNotifications(list, caches) {
         const notifs = [];
         list.entries.forEach(({ media }) => {
             const result = computeAiringNotification(media);
             if (!result) return;
 
-            const seriesIds = crunchyrollSeriesIds(media);
-            seriesIds.forEach(id => {
-                if (AT.crunchyrollApi.isSeriesStale(seriesVf[id])) missing.add(id);
-            });
-
+            const vf = AT.vfStatus.forMedia(media, caches);
             notifs.push({
                 key: String(media.id),
+                // Change à chaque palier du compte à rebours, et quand la VF devient complète
+                sig: `${result.type}${vf.best?.state === 'complete' ? '|vf' : ''}`,
                 href: `/anime/${media.id}`,
                 title: media.title?.userPreferred || '',
                 cover: media.coverImage?.medium,
-                persistent: false,
-                hasVf: seriesIds.some(id => seriesVf[id]?.vf === true),
+                vfLine: result.section === 'finished' ? vfSummary(vf) : '',
+                vfState: vf.best?.state || '',
+                chips: vf.platforms.map(item => ({ platform: item.platform, text: `${item.name} · ${AT.vfStatus.label(item)}`, state: item.state })),
                 ...result
             });
         });
         return notifs;
     }
 
-    /* ---------- Calcul : sorties VF Crunchyroll ---------- */
+    /* ---------- Calcul : sorties VF ---------- */
 
     /**
      * Numéro de l'épisode dans sa saison, comparable à la progression AniList.
@@ -147,7 +175,7 @@
         return isSeasonNumber ? number : sequence;
     }
 
-    /** Parmi plusieurs saisons AniList d'une même série Crunchyroll, garde la plus pertinente. */
+    /** Parmi plusieurs saisons AniList d'une même série, garde la plus pertinente. */
     function pickEntry(entries) {
         const rank = entry => {
             const index = STATUS_PRIORITY.indexOf(entry.status);
@@ -156,8 +184,21 @@
         return [...entries].sort((a, b) => rank(a) - rank(b) || b.media.id - a.media.id)[0];
     }
 
-    function vfNotifications(list, releases) {
+    /** Pastille VF d'une sortie : « VF 8/12 », ou « VF complète » si le dernier épisode est doublé. */
+    function releaseChip(platform, rank, media) {
+        const name = AT.vfStatus.PLATFORMS[platform];
+        if (media.episodes && rank >= media.episodes && media.status === 'FINISHED') {
+            return { platform, text: `${name} · VF complète`, state: 'complete' };
+        }
+        return { platform, text: `${name} · VF ${rank}/${media.episodes || '?'}`, state: 'partial' };
+    }
 
+    function releaseMessage(count, rank, since) {
+        const what = count > 1 ? `${count} épisodes en VF (jusqu'à l'ép. ${rank})` : `Épisode ${rank} en VF`;
+        return since ? `${what} · ${formatAgo(since)}` : what;
+    }
+
+    function crunchyrollReleaseNotifications(list, releases) {
         // Série Crunchyroll -> épisodes VF (du plus récent au plus ancien)
         const releasesBySeries = new Map();
         releases.forEach(release => {
@@ -169,7 +210,7 @@
         // Série Crunchyroll -> entrées de la liste surveillée
         const entriesBySeries = new Map();
         list.entries.forEach(entry => {
-            crunchyrollSeriesIds(entry.media).forEach(seriesId => {
+            AT.vfStatus.crunchyrollIds(entry.media).forEach(seriesId => {
                 if (!releasesBySeries.has(seriesId)) return;
                 if (!entriesBySeries.has(seriesId)) entriesBySeries.set(seriesId, []);
                 entriesBySeries.get(seriesId).push(entry);
@@ -186,172 +227,67 @@
             if (!unseen.length) return;
 
             // Le plus récemment sorti n'est pas forcément le plus avancé (ex. ép. 13-14
-            // publiés après 15-16) : le numéro affiché et le lien suivent l'épisode le plus haut
+            // publiés après 15-16) : le numéro affiché suit l'épisode le plus haut
             const latest = unseen[0];
             const furthest = unseen.reduce((best, release) =>
                 episodeRank(release, entry.media) > episodeRank(best, entry.media) ? release : best);
             const furthestRank = episodeRank(furthest, entry.media);
-            const ago = formatDuration((Date.now() - latest.releasedAt) / 1000);
-            const msg = unseen.length > 1
-                ? `${unseen.length} épisodes en VF (jusqu'à l'ép. ${furthestRank}) · il y a ${ago}`
-                : `Épisode ${furthestRank} en VF · il y a ${ago}`;
 
             notifs.push({
-                // La clé change à chaque nouvel épisode : une fermeture ne vaut que pour celui-ci
+                // La clé change à chaque nouvel épisode : lu / masqué ne vaut que pour celui-ci
                 key: `vf:${entry.media.id}:${latest.id}`,
-                href: furthest.url,
-                external: true,
+                sig: 'vf',
+                section: 'vf',
+                type: 'vf',
+                order: -latest.releasedAt,
+                href: `/anime/${entry.media.id}`,
                 title: entry.media.title?.userPreferred || latest.seriesTitle,
                 cover: entry.media.coverImage?.medium,
-                type: 'vf',
-                persistent: true,
-                msg
+                msg: releaseMessage(unseen.length, furthestRank, latest.releasedAt),
+                chips: [releaseChip('crunchyroll', furthestRank, entry.media)]
             });
         });
         return notifs;
     }
 
-    /* ---------- Affichage ---------- */
+    function adnReleaseNotifications(list, caches) {
+        const notifs = [];
+        list.entries.forEach(entry => {
+            if (!ADN_WATCH_STATUSES.has(entry.status)) return;
+            const info = caches.adn[entry.media.id];
+            if (!info?.show) return;
 
-    function getContainer() {
-        let container = document.getElementById('custom-toast-container');
-        if (!container) {
-            container = el('div', { id: 'custom-toast-container' });
-            document.body.appendChild(container);
-        }
-        return container;
-    }
+            const season = AT.vfStatus.matchSeason(info.seasons, entry.media);
+            const latest = season?.latestVf;
+            if (!latest?.vfSince || Date.now() - latest.vfSince > VF_RELEASE_WINDOW_MS) return;
 
-    function findToast(key) {
-        return document.querySelector(`.custom-toast[data-key="${CSS.escape(key)}"]`);
-    }
+            const rank = episodeRank({ episodeNumber: latest.number, sequenceNumber: latest.sequence }, entry.media);
+            const unseenCount = rank - (entry.progress || 0);
+            if (unseenCount <= 0) return;
 
-    function activeToastCount() {
-        return document.querySelectorAll('.custom-toast:not([data-closing])').length;
-    }
-
-    function closeToast(toast) {
-        if (toast.dataset.closing) return;
-        toast.dataset.closing = 'true';
-        toast.classList.add('is-closing');
-        setTimeout(() => {
-            toast.remove();
-            displayQueued();
-        }, 300);
-    }
-
-    function setToastContent(toast, notif) {
-        toast.className = `custom-toast ${notif.type}`;
-        toast.dataset.type = notif.type;
-        toast.querySelector('.toast-msg').textContent = notif.msg;
-        toast.querySelector('.toast-vf').hidden = !notif.hasVf;
-    }
-
-    function createToast(notif) {
-        const closeBtn = el('div', { className: 'toast-close', text: '×', attrs: { title: 'Fermer' } });
-        const attrs = { href: notif.href };
-        if (notif.external) Object.assign(attrs, { target: '_blank', rel: 'noopener noreferrer' });
-
-        const toast = el('a', { attrs, dataset: { key: notif.key, persistent: notif.persistent ? '1' : '' } },
-            el('img', { className: 'toast-cover', attrs: { src: notif.cover || '', alt: '' } }),
-            el('div', { className: 'toast-content' },
-                el('div', { className: 'toast-title' },
-                    el('span', { className: 'toast-vf', text: 'VF', attrs: { title: 'Disponible en VF sur Crunchyroll' } }),
-                    notif.title
-                ),
-                el('div', { className: 'toast-msg' })
-            ),
-            closeBtn
-        );
-        setToastContent(toast, notif);
-
-        closeBtn.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            const dismissed = readDismissed();
-            dismissed[notif.key] = { type: toast.dataset.type, timestamp: Date.now() };
-            writeDismissed(dismissed);
-            closeToast(toast);
+            notifs.push({
+                key: `vf:adn:${entry.media.id}:${latest.id}`,
+                sig: 'vf',
+                section: 'vf',
+                type: 'vf',
+                order: -latest.vfSince,
+                href: `/anime/${entry.media.id}`,
+                title: entry.media.title?.userPreferred || info.show.title,
+                cover: entry.media.coverImage?.medium,
+                msg: releaseMessage(Math.min(unseenCount, season.vf), rank, latest.vfSince),
+                chips: [releaseChip('adn', rank, entry.media)]
+            });
         });
-        return toast;
+        return notifs;
     }
 
-    function displayQueued() {
-        const dismissed = readDismissed();
-        const container = getContainer();
-
-        while (activeToastCount() < MAX_TOASTS && queue.length) {
-            const notif = queue.shift();
-            if (isNotifDismissed(dismissed, notif)) continue;
-
-            const toast = createToast(notif);
-            container.appendChild(toast);
-            toast.animate(
-                [{ opacity: 0, transform: 'translateX(50px)' }, { opacity: 1, transform: 'translateX(0)' }],
-                { duration: 400, easing: 'cubic-bezier(0.175, 0.885, 0.32, 1.275)' }
-            );
-        }
-    }
+    /* ---------- Données Crunchyroll / VF ---------- */
 
     /**
-     * Met à jour les toasts affichés et la file d'attente.
-     * `validKeys` : clés encore pertinentes (les fermetures des autres sont oubliées).
+     * Épisodes VF du calendrier Crunchyroll en cache (null s'ils n'ont jamais été
+     * chargés) ; demande au service worker de les recharger s'ils sont anciens.
      */
-    function processNotifications(notifs, validKeys) {
-        const dismissed = pruneDismissed(validKeys);
-
-        notifs.forEach(notif => {
-            const toast = findToast(notif.key);
-            if (toast) {
-                if (!toast.dataset.closing) setToastContent(toast, notif);
-                return;
-            }
-            if (isNotifDismissed(dismissed, notif)) return;
-
-            const queued = queue.find(item => item.key === notif.key);
-            if (queued) Object.assign(queued, notif);
-            else queue.push(notif);
-        });
-
-        displayQueued();
-    }
-
-    /** Synchronise les fermetures faites dans un autre onglet. */
-    function onStorageChange(event) {
-        if (event.key !== STORAGE_KEY) return;
-        const dismissed = readDismissed();
-
-        document.querySelectorAll('.custom-toast').forEach(toast => {
-            if (isDismissed(dismissed, toast.dataset.key, toast.dataset.type, Boolean(toast.dataset.persistent))) {
-                closeToast(toast);
-            }
-        });
-        queue = queue.filter(notif => !isNotifDismissed(dismissed, notif));
-    }
-
-    /* ---------- Calendrier Crunchyroll ---------- */
-
-    /**
-     * Demande au service worker de vérifier la VF des séries inconnues
-     * (une fois par heure au plus). La réponse arrive via chrome.storage.onChanged.
-     */
-    function requestSeriesVf(seriesIds) {
-        const now = Date.now();
-        const ids = [...seriesIds].filter(id => now - (vfRequestedAt.get(id) || 0) > VF_REQUEST_INTERVAL_MS);
-        if (!ids.length) return;
-        ids.forEach(id => vfRequestedAt.set(id, now));
-        try {
-            chrome.runtime.sendMessage({ type: 'at:cr-series-vf', seriesIds: ids }).catch(() => {});
-        } catch {
-            // Extension rechargée : ce content script n'a plus accès au runtime
-        }
-    }
-
-    /**
-     * Épisodes VF en cache (null s'ils n'ont jamais été chargés) ;
-     * demande au service worker de les recharger s'ils sont anciens.
-     */
-    async function getVfReleases() {
+    async function getCrunchyrollReleases() {
         const api = AT.crunchyrollApi;
         const cache = await api.readCache();
         if (api.isStale(cache)) {
@@ -365,13 +301,254 @@
         return cache ? cache.releases : null;
     }
 
+    /* ---------- Centre de notifications (affichage) ---------- */
+
+    const center = {
+        notifs: [],
+        filter: 'all',
+        showHidden: false,
+        root: null,
+        bell: null,
+        badge: null,
+        panel: null,
+        list: null,
+        tabs: null,
+        footerBtn: null,
+        lastUnread: 0
+    };
+
+    function isOpen() {
+        return Boolean(center.panel && !center.panel.hidden);
+    }
+
+    function visibleNotifs(state) {
+        return center.notifs.filter(notif => isHidden(state, notif) === center.showHidden);
+    }
+
+    function buildCenter() {
+        center.badge = el('span', { className: 'at-nc-badge', attrs: { 'aria-hidden': 'true' } });
+        center.bell = el('button', {
+            className: 'at-nc-bell',
+            html: svgIcon(ICONS.bell, 'at-nc-bell-icon'),
+            attrs: { type: 'button', title: 'Notifications', 'aria-label': 'Notifications', 'aria-expanded': 'false' },
+            on: { click: () => (isOpen() ? closePanel() : openPanel()) }
+        });
+        center.bell.append(center.badge);
+
+        center.tabs = el('div', { className: 'at-nc-tabs', attrs: { role: 'tablist' } },
+            FILTERS.map(filter => el('button', {
+                className: 'at-nc-tab',
+                dataset: { filter: filter.id },
+                attrs: { type: 'button', role: 'tab' },
+                on: { click: () => { center.filter = filter.id; render(); } }
+            }))
+        );
+
+        center.list = el('div', { className: 'at-nc-list' });
+        center.footerBtn = el('button', {
+            className: 'at-nc-link-btn',
+            attrs: { type: 'button' },
+            on: { click: () => { center.showHidden = !center.showHidden; render(); } }
+        });
+
+        center.panel = el('div', { className: 'at-nc-panel', attrs: { role: 'dialog', 'aria-label': 'Centre de notifications' } },
+            el('div', { className: 'at-nc-header' },
+                el('span', { className: 'at-nc-heading', text: 'Notifications' }),
+                el('button', {
+                    className: 'at-nc-link-btn',
+                    text: 'Tout marquer comme lu',
+                    attrs: { type: 'button' },
+                    on: { click: () => { markAllRead(); render(); } }
+                }),
+                el('button', {
+                    className: 'at-nc-icon-btn',
+                    html: svgIcon(ICONS.close),
+                    attrs: { type: 'button', title: 'Fermer', 'aria-label': 'Fermer' },
+                    on: { click: closePanel }
+                })
+            ),
+            center.tabs,
+            center.list,
+            el('div', { className: 'at-nc-footer' }, center.footerBtn)
+        );
+        center.panel.hidden = true;
+
+        center.root = el('div', { id: 'at-notif-center' }, center.panel, center.bell);
+        document.body.appendChild(center.root);
+
+        // Fermeture au clic en dehors ou avec Échap
+        document.addEventListener('mousedown', event => {
+            if (isOpen() && !center.root.contains(event.target)) closePanel();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && isOpen()) closePanel();
+        });
+    }
+
+    function ensureCenter() {
+        if (!center.root || !center.root.isConnected) {
+            if (center.root) center.root.remove();
+            buildCenter();
+        }
+    }
+
+    function openPanel() {
+        center.panel.hidden = false;
+        center.bell.setAttribute('aria-expanded', 'true');
+        render();
+    }
+
+    /** À la fermeture, ce qui vient d'être vu passe en « lu ». */
+    function closePanel() {
+        if (!isOpen()) return;
+        center.panel.hidden = true;
+        center.bell.setAttribute('aria-expanded', 'false');
+        markAllRead();
+        center.showHidden = false;
+        render();
+    }
+
+    function markAllRead() {
+        const state = readState();
+        center.notifs.forEach(notif => {
+            if (!isHidden(state, notif)) state.read[notif.key] = notif.sig;
+        });
+        writeState(state);
+    }
+
+    function setHidden(notif, hidden) {
+        const state = readState();
+        if (hidden) {
+            state.hidden[notif.key] = notif.sig;
+            state.read[notif.key] = notif.sig;
+        } else {
+            delete state.hidden[notif.key];
+        }
+        writeState(state);
+        render();
+    }
+
+    function buildChip(chip) {
+        return el('span', { className: `at-nc-chip is-${chip.state}`, dataset: { platform: chip.platform }, text: chip.text });
+    }
+
+    function buildItem(notif, state) {
+        const unread = !center.showHidden && !isRead(state, notif);
+        const attrs = { href: notif.href };
+
+        const body = el('div', { className: 'at-nc-body' },
+            el('div', { className: 'at-nc-name', text: notif.title }),
+            el('div', { className: 'at-nc-msg', text: notif.msg }),
+            notif.vfLine ? el('div', { className: `at-nc-vfline is-${notif.vfState || 'pending'}`, text: notif.vfLine }) : null,
+            notif.chips?.length ? el('div', { className: 'at-nc-chips' }, notif.chips.map(buildChip)) : null
+        );
+
+        const link = el('a', { className: 'at-nc-link', attrs },
+            el('img', { className: 'at-nc-cover', attrs: { src: notif.cover || '', alt: '', loading: 'lazy' } }),
+            body
+        );
+        // Ouvrir une notification la marque comme lue
+        link.addEventListener('click', () => {
+            const current = readState();
+            current.read[notif.key] = notif.sig;
+            writeState(current);
+        });
+
+        const action = el('button', {
+            className: 'at-nc-icon-btn at-nc-hide',
+            html: svgIcon(center.showHidden ? ICONS.restore : ICONS.close),
+            attrs: {
+                type: 'button',
+                title: center.showHidden ? 'Réafficher' : 'Masquer',
+                'aria-label': center.showHidden ? 'Réafficher' : 'Masquer'
+            },
+            on: { click: () => setHidden(notif, !center.showHidden) }
+        });
+
+        return el('div', {
+            className: `at-nc-item type-${notif.type}${unread ? ' is-unread' : ''}`,
+            dataset: { key: notif.key }
+        }, link, action);
+    }
+
+    function sortSection(items, state) {
+        return [...items].sort((a, b) =>
+            Number(isRead(state, a)) - Number(isRead(state, b))
+            || a.order - b.order
+            || a.title.localeCompare(b.title));
+    }
+
+    function renderList(state) {
+        const filter = FILTERS.find(item => item.id === center.filter) || FILTERS[0];
+        const items = visibleNotifs(state);
+        center.list.replaceChildren();
+
+        SECTIONS.filter(section => filter.sections.includes(section.id)).forEach(section => {
+            const sectionItems = items.filter(notif => notif.section === section.id);
+            if (!sectionItems.length) return;
+            center.list.append(
+                el('div', { className: 'at-nc-section', text: `${section.title} (${sectionItems.length})` }),
+                ...sortSection(sectionItems, state).map(notif => buildItem(notif, state))
+            );
+        });
+
+        if (!center.list.childElementCount) {
+            center.list.append(el('div', {
+                className: 'at-nc-empty',
+                text: center.showHidden ? 'Aucune notification masquée.' : 'Rien de nouveau pour le moment.'
+            }));
+        }
+    }
+
+    function render() {
+        if (!center.root) return;
+        const state = readState();
+        const active = center.notifs.filter(notif => !isHidden(state, notif));
+        const unread = active.filter(notif => !isRead(state, notif)).length;
+        const hiddenCount = center.notifs.length - active.length;
+
+        center.badge.textContent = unread > 99 ? '99+' : String(unread);
+        center.badge.hidden = unread === 0;
+        center.bell.classList.toggle('has-unread', unread > 0);
+        center.bell.title = unread ? `Notifications (${unread} non lue${unread > 1 ? 's' : ''})` : 'Notifications';
+        // Petite animation quand une nouvelle notification arrive
+        if (unread > center.lastUnread) {
+            center.bell.animate(
+                [{ transform: 'rotate(0)' }, { transform: 'rotate(14deg)' }, { transform: 'rotate(-12deg)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(0)' }],
+                { duration: 600, easing: 'ease-out' }
+            );
+        }
+        center.lastUnread = unread;
+
+        if (!isOpen()) return;
+
+        const pool = center.showHidden ? center.notifs.filter(notif => isHidden(state, notif)) : active;
+        center.tabs.querySelectorAll('.at-nc-tab').forEach(tab => {
+            const filter = FILTERS.find(item => item.id === tab.dataset.filter);
+            const count = pool.filter(notif => filter.sections.includes(notif.section)).length;
+            tab.textContent = count ? `${filter.label} (${count})` : filter.label;
+            tab.classList.toggle('is-active', filter.id === center.filter);
+            tab.setAttribute('aria-selected', String(filter.id === center.filter));
+        });
+
+        center.footerBtn.hidden = !hiddenCount && !center.showHidden;
+        center.footerBtn.textContent = center.showHidden ? '← Retour aux notifications' : `Afficher les masquées (${hiddenCount})`;
+
+        renderList(state);
+    }
+
+    /* ---------- Initialisation ---------- */
+
     (AT.features ??= []).push({
         name: 'notifications',
         init(config) {
-            const watchVf = Boolean(config.crVfList && AT.crunchyrollApi);
+            const watchVf = Boolean(config.crVfList);
             if (!config.notifList && !watchVf) return;
 
+            localStorage.removeItem(LEGACY_KEY);
+
             let running = false;
+            let pending = false;
             let timer = null;
 
             /**
@@ -387,54 +564,76 @@
 
             async function refresh() {
                 if (contextLost()) return;
-                if (running || document.visibilityState !== 'visible' || !document.body) return;
+                if (document.visibilityState !== 'visible' || !document.body) return;
+                if (running) {
+                    pending = true;
+                    return;
+                }
                 running = true;
                 try {
                     const collection = await AT.collection.get();
                     if (!collection) return;
+                    ensureCenter();
 
+                    const caches = await AT.vfStatus.readCaches();
                     const notifs = [];
                     const validKeys = new Set();
 
                     const airingList = config.notifList && collection.lists.find(l => l.name === config.notifList);
                     if (airingList) {
-                        airingList.entries.forEach(entry => validKeys.add(String(entry.media.id)));
-                        const { series } = AT.crunchyrollApi ? await AT.crunchyrollApi.readSeriesVf() : { series: {} };
-                        const missing = new Set();
-                        notifs.push(...airingNotifications(airingList, series, missing));
-                        requestSeriesVf(missing);
+                        const airing = airingNotifications(airingList, caches);
+                        notifs.push(...airing);
+                        // État de la VF (toutes plateformes) des anime affichés
+                        const shown = new Set(airing.map(notif => notif.key));
+                        AT.vfStatus.request(airingList.entries.map(e => e.media).filter(m => shown.has(String(m.id))), caches);
                     }
 
                     const vfList = watchVf && collection.lists.find(l => l.name === config.crVfList);
                     if (vfList) {
-                        const releases = await getVfReleases();
+                        const releases = AT.crunchyrollApi ? await getCrunchyrollReleases() : null;
                         if (releases) {
-                            const vfNotifs = vfNotifications(vfList, releases);
-                            vfNotifs.forEach(notif => validKeys.add(notif.key));
-                            notifs.push(...vfNotifs);
+                            notifs.push(...crunchyrollReleaseNotifications(vfList, releases));
                         } else {
-                            // Calendrier pas encore chargé : on conserve les fermetures VF existantes
-                            Object.keys(readDismissed()).filter(key => key.startsWith('vf:')).forEach(key => validKeys.add(key));
+                            // Calendrier pas encore chargé : on conserve l'état des sorties Crunchyroll existantes
+                            const state = readState();
+                            [...Object.keys(state.read), ...Object.keys(state.hidden)]
+                                .filter(key => key.startsWith('vf:') && !key.startsWith('vf:adn:'))
+                                .forEach(key => validKeys.add(key));
                         }
+                        notifs.push(...adnReleaseNotifications(vfList, caches));
+                        // ADN : sorties VF détectées en comparant l'état de chaque série
+                        AT.vfStatus.request(
+                            vfList.entries.filter(entry => ADN_WATCH_STATUSES.has(entry.status)).map(entry => entry.media),
+                            caches,
+                            { adnOnly: true }
+                        );
                     }
 
-                    processNotifications(notifs, validKeys);
+                    notifs.forEach(notif => validKeys.add(notif.key));
+                    pruneState(validKeys);
+                    center.notifs = notifs;
+                    render();
                 } catch (err) {
                     if (!contextLost()) console.error('[AniList Tweaks] Notifications :', err);
                 } finally {
                     running = false;
+                    if (pending) {
+                        pending = false;
+                        refresh();
+                    }
                 }
             }
 
-            window.addEventListener('storage', onStorageChange);
+            // Lu / masqué depuis un autre onglet
+            window.addEventListener('storage', event => {
+                if (event.key === STATE_KEY) render();
+            });
             document.addEventListener('visibilitychange', refresh);
-            if (AT.crunchyrollApi) {
-                const { STORAGE_KEY: calendarKey, SERIES_KEY } = AT.crunchyrollApi;
-                chrome.storage.onChanged.addListener((changes, area) => {
-                    if (area !== 'local') return;
-                    if ((watchVf && changes[calendarKey]) || (config.notifList && changes[SERIES_KEY])) refresh();
-                });
-            }
+            chrome.storage.onChanged.addListener((changes, area) => {
+                if (area !== 'local') return;
+                const calendarKey = AT.crunchyrollApi?.STORAGE_KEY;
+                if ((calendarKey && changes[calendarKey]) || AT.vfStatus.isVfChange(changes)) refresh();
+            });
             // Recalcule les comptes à rebours ; la collection n'est rechargée que toutes les 2 h
             timer = setInterval(refresh, REFRESH_INTERVAL_MS);
             refresh();

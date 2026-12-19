@@ -14,7 +14,7 @@
         anilistToken: '',
         anilistUsername: '',
         notifList: 'Not Yet',
-        crVfList: '', // Liste surveillée pour les sorties VF Crunchyroll ('' = désactivé)
+        crVfList: '', // Liste surveillée pour les sorties VF Crunchyroll / ADN ('' = désactivé)
         removeList: Object.freeze(['Close At Hand']), // Listes retirées après synchro (ancien format : une seule chaîne)
         listsConfig: '[{"name": "VF Supremacy", "color": "#00ffff"}]', // JSON sérialisé (compatibilité)
         isExpandedByDefault: false,

@@ -1,12 +1,40 @@
 /* ==========================================================================
    SERVICE WORKER
    Lance la connexion OAuth Supabase demandée par le popup.
-   Rafraîchit le calendrier VF de Crunchyroll et la liste des séries doublées
-   à la demande des notifications d'anilist.co (les content scripts ne peuvent pas appeler crunchyroll.com
-   directement à cause du CORS).
+   Rafraîchit le calendrier VF de Crunchyroll et l'état de la VF des anime
+   (Crunchyroll, ADN, Netflix) à la demande des notifications d'anilist.co
+   (les content scripts ne peuvent pas appeler ces sites directement à cause du CORS).
    ========================================================================== */
 
-importScripts('scripts/api/crunchyrollApi.js', 'scripts/api/supabaseManagement.js');
+importScripts(
+    'scripts/api/crunchyrollApi.js',
+    'scripts/api/adnApi.js',
+    'scripts/api/netflixApi.js',
+    'scripts/api/supabaseManagement.js'
+);
+
+/**
+ * État de la VF d'une liste d'anime :
+ * { crunchyroll: [seriesIds], netflix: [titleIds], adn: [{ id, titles }] }.
+ * Chaque plateforme est indépendante : l'échec de l'une ne bloque pas les autres.
+ * Les résultats arrivent aux pages via chrome.storage.onChanged.
+ */
+let vfQueue = Promise.resolve();
+
+function refreshVf(request) {
+    // Une mise à jour à la fois : deux onglets ne doivent pas écraser le cache l'un de l'autre
+    vfQueue = vfQueue.then(() => runVfRefresh(request));
+    return vfQueue;
+}
+
+async function runVfRefresh(request) {
+    const { crunchyrollApi, adnApi, netflixApi } = globalThis.AT;
+    await Promise.allSettled([
+        request.crunchyroll?.length ? crunchyrollApi.refreshSeriesVf(request.crunchyroll) : null,
+        request.netflix?.length ? netflixApi.refresh(request.netflix) : null,
+        request.adn?.length ? adnApi.refresh(request.adn) : null
+    ]);
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Connexion Supabase lancée depuis le popup : faite ici, car le popup se ferme
@@ -17,10 +45,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             .catch(err => sendResponse({ ok: false, error: err.message }));
         return true;
     }
-    // VF disponible pour des séries Crunchyroll (notifications de fin de diffusion)
-    if (message?.type === 'at:cr-series-vf') {
-        globalThis.AT.crunchyrollApi.refreshSeriesVf(message.seriesIds)
-            .then(() => sendResponse({ ok: true }));
+    // État de la VF des anime affichés dans le centre de notifications
+    if (message?.type === 'at:vf-refresh') {
+        refreshVf(message).then(() => sendResponse({ ok: true }));
         return true;
     }
     if (message?.type !== 'at:cr-calendar-refresh') return false;
