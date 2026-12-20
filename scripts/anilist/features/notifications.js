@@ -376,8 +376,8 @@
         center.root = el('div', { id: 'at-notif-center' }, center.panel, center.bell);
         document.body.appendChild(center.root);
 
-        // Fermeture au clic en dehors ou avec Échap
-        document.addEventListener('mousedown', event => {
+        // Fermeture au clic / toucher en dehors ou avec Échap
+        document.addEventListener('pointerdown', event => {
             if (isOpen() && !center.root.contains(event.target)) closePanel();
         });
         document.addEventListener('keydown', event => {
