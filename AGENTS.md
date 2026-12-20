@@ -31,6 +31,8 @@ scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
 scripts/video-sync/           Compte à rebours à 91 % d'un épisode puis synchro Supabase (toutes les frames)
+installer/                    Installateurs Windows (bat + ps1) / Android (sh pour Termux) et LISEZMOI, ajoutés à la racine du zip de release
+.github/workflows/release.yml À chaque push sur main : zip de l'extension + installateurs, publié en release vX.Y.Z si ce tag n'existe pas encore
 ```
 
 ## Ajouter une fonctionnalité sur anilist.co
@@ -67,4 +69,4 @@ Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/con
 - Syntaxe : `node --check <fichier>` sur chaque JS modifié.
 - Le manifest doit rester un JSON valide, et chaque chemin de fichier qu'il déclare doit exister.
 - Test réel : recharger l'extension dans `chrome://extensions` (mode développeur, « Charger l'extension non empaquetée »), puis vérifier une fiche anime, `/user/<pseudo>/animelist`, la page de profil et un épisode sur un site de streaming pris en charge.
-- Augmenter `version` dans `manifest.json` avant chaque push : le patch pour un correctif ou une retouche (7.1.0 → 7.1.1), le mineur pour une nouvelle fonctionnalité (7.1.0 → 7.2.0), le majeur pour une refonte. La mention de version (`(vX.Y.Z)`) peut figurer dans le message du dernier commit poussé.
+- Augmenter `version` dans `manifest.json` avant chaque push : le patch pour un correctif ou une retouche (7.1.0 → 7.1.1), le mineur pour une nouvelle fonctionnalité (7.1.0 → 7.2.0), le majeur pour une refonte. La mention de version (`(vX.Y.Z)`) peut figurer dans le message du dernier commit poussé. Sans changement de version, le push ne publie pas de release.
