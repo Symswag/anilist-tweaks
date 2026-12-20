@@ -31,8 +31,7 @@ scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
 scripts/video-sync/           Compte à rebours à 91 % d'un épisode puis synchro Supabase (toutes les frames)
-installer/                    Installateurs Windows (bat + ps1) / Android (sh pour Termux) et LISEZMOI, ajoutés à la racine du zip de release
-.github/workflows/release.yml À chaque push sur main : zip de l'extension + installateurs, publié en release vX.Y.Z si ce tag n'existe pas encore
+.github/workflows/release.yml À chaque push sur main : zip de l'extension, publié en release vX.Y.Z si ce tag n'existe pas encore
 ```
 
 ## Ajouter une fonctionnalité sur anilist.co

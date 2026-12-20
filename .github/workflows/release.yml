@@ -54,9 +54,6 @@ jobs:
         run: |
           ZIP="AniList-Tweaks-${{ steps.version.outputs.tag }}.zip"
           zip -r "$ZIP" manifest.json background.js assets popup scripts styles -x '*.DS_Store'
-          # Installateurs Windows / Android et notice, placés à la racine du zip à côté de l'extension
-          chmod +x installer/installer-android.sh
-          (cd installer && zip -r "../$ZIP" .)
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
       - name: Publier la release
@@ -67,5 +64,4 @@ jobs:
           gh release create "${{ steps.version.outputs.tag }}" "$ZIP" \
             --target "${{ github.sha }}" \
             --title "AniList Tweaks ${{ steps.version.outputs.tag }}" \
-            --notes "Télécharge \`$ZIP\`, décompresse-le, puis lance \`Installer-Windows.bat\` (Windows) ou \`installer-android.sh\` (Android, via Termux). Le détail est dans \`LISEZMOI.txt\`." \
             --generate-notes
