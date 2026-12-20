@@ -1,0 +1,67 @@
+# Publie une release GitHub à chaque push sur main.
+# La version est lue dans manifest.json : si le tag vX.Y.Z existe déjà, rien n'est publié
+# (penser à augmenter la version avant de pousser, comme le demande AGENTS.md).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lire la version du manifest
+        id: version
+        run: |
+          VERSION=$(jq -r '.version' manifest.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier si la release existe déjà
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "La release ${{ steps.version.outputs.tag }} existe déjà : version non modifiée, rien à publier."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Vérifier la syntaxe et le manifest
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          find . -name '*.js' -not -path './.git/*' -print0 | xargs -0 -n1 node --check
+          # Chaque fichier déclaré dans le manifest doit exister
+          jq -r '[.. | strings | select(test("\\.(js|css|html|png)$"))] | unique[]' manifest.json | while read -r f; do
+            [ -f "$f" ] || { echo "Fichier manquant déclaré dans le manifest : $f"; exit 1; }
+          done
+
+      - name: Construire le zip de l'extension
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          ZIP="AniList-Tweaks-${{ steps.version.outputs.tag }}.zip"
+          zip -r "$ZIP" manifest.json background.js assets popup scripts styles -x '*.DS_Store'
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Publier la release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" "$ZIP" \
+            --target "${{ github.sha }}" \
+            --title "AniList Tweaks ${{ steps.version.outputs.tag }}" \
+            --generate-notes
