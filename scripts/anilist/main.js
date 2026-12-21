@@ -15,6 +15,13 @@
     AT.collection.configure(config);
     AT.watchHistory.configure(config);
 
+    // Fiche ouverte directement : ses données partent dans la même requête que la collection
+    const { mediaId, mediaType } = AT.router.getRoute();
+    if (mediaId) {
+        AT.anilistApi.getMedia(mediaId).catch(() => {}); // L'erreur est signalée par les blocs concernés
+        if (mediaType === 'anime' && config.anilistToken) AT.anilistApi.getViewer().catch(() => {});
+    }
+
     (AT.features || []).forEach(feature => {
         try {
             feature.init(config);

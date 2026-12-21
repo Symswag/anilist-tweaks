@@ -14,10 +14,12 @@
 
     const COMPLETION_STATUSES = new Set(['completed', 'rewatched']);
 
-    /** Retire un média des listes personnalisées données où il figure (une seule requête de sauvegarde). */
-    async function removeFromCustomLists(mediaId, listNames) {
-        const media = await AT.anilistApi.getMedia(mediaId, { fresh: true });
-        const customLists = media?.mediaListEntry?.customLists;
+    /**
+     * Retire un média (issu des activités, avec son entrée de liste) des listes
+     * personnalisées données où il figure.
+     */
+    async function removeFromCustomLists(media, listNames) {
+        const customLists = media.mediaListEntry?.customLists;
         if (!customLists) return false;
 
         const toRemove = listNames.filter(name => customLists[name] === true);
@@ -26,8 +28,8 @@
         const remainingLists = Object.keys(customLists)
             .filter(name => customLists[name] === true && !toRemove.includes(name));
 
-        await AT.anilistApi.saveMediaListEntry(mediaId, { customLists: remainingLists });
-        console.log(`[AniList Tweaks] Retiré de ${toRemove.map(name => `"${name}"`).join(', ')} : ${media.title?.userPreferred || mediaId}`);
+        await AT.anilistApi.saveMediaListEntry(media.id, { customLists: remainingLists });
+        console.log(`[AniList Tweaks] Retiré de ${toRemove.map(name => `"${name}"`).join(', ')} : ${media.title?.userPreferred || media.id}`);
         return true;
     }
 
@@ -49,10 +51,13 @@
         // Activités triées de la plus récente à la plus ancienne : on garde la première par média
         // (sinon l'upsert Supabase échoue si un même media_id apparaît deux fois)
         const latestByMedia = new Map();
+        const mediaById = new Map();
         activities
             .filter(act => act.media && COMPLETION_STATUSES.has(act.status))
             .forEach(act => {
-                if (!latestByMedia.has(act.media.id)) latestByMedia.set(act.media.id, act.createdAt * 1000);
+                if (latestByMedia.has(act.media.id)) return;
+                latestByMedia.set(act.media.id, act.createdAt * 1000);
+                mediaById.set(act.media.id, act.media);
             });
 
         if (latestByMedia.size === 0) return 0;
@@ -74,17 +79,16 @@
         // Retrait des listes configurées (non bloquant : une erreur ici n'annule pas la synchro)
         const removeLists = AT.config.parseRemoveLists(config.removeList);
         if (removeLists.length && config.anilistToken) {
-            for (const row of rows) {
-                try {
-                    await removeFromCustomLists(row.media_id, removeLists);
-                } catch (err) {
+            // Lancés ensemble : anilistApi regroupe les sauvegardes dans une seule requête
+            await Promise.all(rows.map(row =>
+                removeFromCustomLists(mediaById.get(row.media_id), removeLists).catch(err => {
                     console.error(`[AniList Tweaks] Retrait des listes (${removeLists.join(', ')}) impossible :`, err);
-                }
-            }
+                })
+            ));
         }
 
         return rows.length;
     }
 
-    AT.historySync = { run, removeFromCustomLists };
+    AT.historySync = { run };
 })();
