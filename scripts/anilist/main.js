@@ -26,7 +26,7 @@
         try {
             feature.init(config);
         } catch (err) {
-            console.error(`[AniList Tweaks] Échec d'initialisation du module "${feature.name}" :`, err);
+            AT.notify.error(err, { title: `Échec d'initialisation du module "${feature.name}"` });
         }
     });
 

@@ -20,31 +20,30 @@
      */
     async function removeFromCustomLists(media, listNames) {
         const customLists = media.mediaListEntry?.customLists;
-        if (!customLists) return false;
+        if (!customLists) return;
 
         const toRemove = listNames.filter(name => customLists[name] === true);
-        if (!toRemove.length) return false;
+        if (!toRemove.length) return;
 
         const remainingLists = Object.keys(customLists)
             .filter(name => customLists[name] === true && !toRemove.includes(name));
 
         await AT.anilistApi.saveMediaListEntry(media.id, { customLists: remainingLists });
-        console.log(`[AniList Tweaks] Retiré de ${toRemove.map(name => `"${name}"`).join(', ')} : ${media.title?.userPreferred || media.id}`);
-        return true;
     }
 
     /**
      * Lance la synchronisation. Lève une erreur en cas d'échec
      * (le bouton de synchro peut ainsi afficher un état d'erreur).
-     * @returns {Promise<number>} nombre de dates enregistrées
+     * @returns {Promise<{ count: number, listError: Error|null }>} nombre de dates enregistrées, et
+     *          erreur éventuelle du retrait des listes (qui n'annule pas la synchro)
      */
     async function run(config) {
         const supabase = AT.supabaseApi.createClient(config);
-        if (!supabase) throw new Error('Supabase non configuré.');
-        if (!config.anilistUsername) throw new Error('Pseudo AniList non configuré.');
+        if (!supabase) throw AT.utils.userError('Supabase non configuré.');
+        if (!config.anilistUsername) throw AT.utils.userError('Pseudo AniList non configuré.');
 
         const userId = await AT.anilistApi.getUserId(config.anilistUsername);
-        if (!userId) throw new Error(`Utilisateur AniList introuvable : ${config.anilistUsername}`);
+        if (!userId) throw AT.utils.userError(`Utilisateur AniList introuvable : ${config.anilistUsername}`);
 
         const activities = await AT.anilistApi.getRecentListActivities(userId);
 
@@ -60,7 +59,7 @@
                 mediaById.set(act.media.id, act.media);
             });
 
-        if (latestByMedia.size === 0) return 0;
+        if (latestByMedia.size === 0) return { count: 0, listError: null };
 
         const existingDates = await supabase.getCompletionDates([...latestByMedia.keys()]);
 
@@ -72,22 +71,23 @@
             }
         });
 
-        if (rows.length === 0) return 0;
+        if (rows.length === 0) return { count: 0, listError: null };
 
         await supabase.upsert(rows);
 
         // Retrait des listes configurées (non bloquant : une erreur ici n'annule pas la synchro)
+        let listError = null;
         const removeLists = AT.config.parseRemoveLists(config.removeList);
         if (removeLists.length && config.anilistToken) {
             // Lancés ensemble : anilistApi regroupe les sauvegardes dans une seule requête
             await Promise.all(rows.map(row =>
                 removeFromCustomLists(mediaById.get(row.media_id), removeLists).catch(err => {
-                    console.error(`[AniList Tweaks] Retrait des listes (${removeLists.join(', ')}) impossible :`, err);
+                    listError = err;
                 })
             ));
         }
 
-        return rows.length;
+        return { count: rows.length, listError };
     }
 
     AT.historySync = { run };

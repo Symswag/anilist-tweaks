@@ -71,7 +71,6 @@
             try {
                 cache.titles[id] = { vf: await fetchHasVf(id), checkedAt: Date.now(), error: null };
             } catch (err) {
-                console.warn('[AniList Tweaks] Netflix :', err);
                 cache.titles[id] = { vf: cache.titles[id]?.vf ?? null, checkedAt: Date.now(), error: String(err.message || err) };
             }
         }

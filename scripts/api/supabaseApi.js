@@ -8,6 +8,16 @@
     const AT = (globalThis.AT ??= {});
     if (AT.supabaseApi) return;
 
+    /** Message affichable pour une réponse en erreur. */
+    async function errorMessage(response, tableName) {
+        if (response.status === 401 || response.status === 403) return 'Supabase refuse l\'accès : vérifie la clé et les droits de la table.';
+        if (response.status === 404) return `Table Supabase « ${tableName} » introuvable.`;
+        const known = AT.network.statusMessage('Supabase', response.status);
+        if (known) return known;
+        const json = await response.json().catch(() => null);
+        return `Supabase a renvoyé une erreur (HTTP ${response.status})${json?.message ? ` : ${json.message}` : '.'}`;
+    }
+
     /**
      * Crée un client pour la table d'historique à partir de la configuration.
      * Renvoie null si Supabase n'est pas configuré.
@@ -21,15 +31,28 @@
             ? { apikey: supabaseKey }
             : { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
 
-        async function request(query = '', options = {}) {
+        async function request(query = '', options = {}, attempt = 0) {
+            let failure = null; // Cause d'un fetch rejeté : { status, message, retryAfter }
             const response = await fetch(`${baseUrl}${query}`, {
                 ...options,
                 headers: { ...headers, ...(options.headers || {}) }
+            }).catch(async () => {
+                failure = await AT.network.explainFailure('Supabase', { url: baseUrl });
+                return null;
             });
-            if (!response.ok) {
-                throw new Error(`Supabase HTTP ${response.status} : ${await response.text()}`);
+            if (response?.ok) return response.status === 204 ? null : response.json().catch(() => null);
+
+            // Limite atteinte : on patiente puis on renvoie. Les pannes, elles, sont signalées tout de suite
+            // pour ne pas retarder les blocs qui peuvent s'afficher sans Supabase.
+            if ((response ?? failure).status === 429) {
+                const wait = AT.network.retryDelay(429, response ? AT.network.retryAfter(response) : failure.retryAfter, attempt);
+                if (wait !== null) {
+                    AT.network.announceWait(AT.network.statusMessage('Supabase', 429), wait);
+                    await new Promise(resolve => setTimeout(resolve, wait * 1000));
+                    return request(query, options, attempt + 1);
+                }
             }
-            return response.status === 204 ? null : response.json().catch(() => null);
+            throw AT.utils.userError(response ? await errorMessage(response, tableName || 'anime_history') : failure.message);
         }
 
         /** Map mediaId -> Date de fin pour un ensemble d'IDs (ou toute la table si ids est omis). */

@@ -159,15 +159,30 @@
     // Attente avant l'envoi, pour laisser les autres modules ajouter leurs opérations
     const BATCH_DELAY_MS = 50;
 
+    const LOGIN_MESSAGE = "Connexion AniList expirée : reconnecte-toi depuis l'icône de l'extension.";
+
     const queues = { query: [], mutation: [] };
+    const timers = { query: null, mutation: null };
+    let pausedUntil = 0; // Limite atteinte : plus aucun envoi avant cette date
 
     class AniListError extends Error {
-        constructor(message, status, errors = []) {
+        constructor(message, status, errors = [], retryAfter = null) {
             super(message);
             this.name = 'AniListError';
             this.status = status;
             this.errors = errors;
+            this.retryAfter = retryAfter;
+            this.isUserFacing = true; // Message affichable tel quel (cf. AT.notify)
         }
+    }
+
+    /** Message affichable pour une réponse en erreur. */
+    function errorMessage(status, detail) {
+        const known = AT.network.statusMessage('AniList', status);
+        if (known) return known;
+        if (status === 404) return 'Introuvable sur AniList : la fiche ou le compte n\'existe pas (ou plus).';
+        if (status === 403 && !detail) return 'AniList bloque la requête (HTTP 403). Recharge la page ou désactive ton VPN.';
+        return detail ? `AniList a refusé la requête : ${detail}` : `Réponse inattendue d'AniList (HTTP ${status}).`;
     }
 
     async function rawRequest(query, variables, token) {
@@ -178,14 +193,17 @@
             method: 'POST',
             headers,
             body: JSON.stringify({ query, variables })
+        }).catch(async () => {
+            const { status, message, retryAfter } = await AT.network.explainFailure('AniList', AT.network.ANILIST_PROBE);
+            throw new AniListError(message, status, [], retryAfter);
         });
 
         let json = null;
         try { json = await response.json(); } catch { /* corps non JSON */ }
 
-        if (!response.ok || json?.errors) {
-            const message = json?.errors?.[0]?.message || `Erreur HTTP ${response.status}`;
-            throw new AniListError(message, response.status, json?.errors || []);
+        if (!response.ok || !json || json.errors) {
+            const message = errorMessage(response.status, json?.errors?.[0]?.message);
+            throw new AniListError(message, response.status, json?.errors || [], AT.network.retryAfter(response));
         }
         return json.data;
     }
@@ -220,9 +238,45 @@
         const failed = new Map();
         (err.errors || []).forEach(error => {
             const job = jobs[(error.locations?.[0]?.line ?? 0) - 2];
-            if (job) failed.set(job, new AniListError(error.message, error.status ?? err.status));
+            const status = error.status ?? err.status;
+            if (job) failed.set(job, new AniListError(errorMessage(status, error.message), status));
         });
         return failed;
+    }
+
+    /**
+     * Reprogramme les opérations après un échec passager : leur promesse reste en attente,
+     * les blocs s'affichent donc d'eux-mêmes à la réponse. Rejette celles qu'il faut abandonner.
+     */
+    function retryLater(kind, jobs, err) {
+        // Panne pendant une sauvegarde : on prévient tout de suite, l'utilisateur décide de recommencer
+        const canRetry = kind === 'query' || err.status === 429;
+        let wait = 0;
+        const waiting = jobs.filter(job => {
+            const delay = canRetry && err instanceof AniListError
+                ? AT.network.retryDelay(err.status, err.retryAfter, job.attempts)
+                : null;
+            if (delay === null) {
+                job.reject(err);
+                return false;
+            }
+            job.attempts++;
+            wait = Math.max(wait, delay);
+            return true;
+        });
+        if (!waiting.length) return;
+
+        AT.network.announceWait(err.message, wait);
+        if (err.status === 429) {
+            pausedUntil = Math.max(pausedUntil, Date.now() + wait * 1000);
+            queues[kind].unshift(...waiting);
+            scheduleFlush(kind);
+        } else {
+            setTimeout(() => {
+                queues[kind].push(...waiting);
+                scheduleFlush(kind);
+            }, wait * 1000);
+        }
     }
 
     /** Envoie des opérations en une requête et règle la promesse de chacune. */
@@ -236,10 +290,9 @@
             const failed = findFailedJobs(err, jobs);
 
             // Token expiré/invalide : on retente sans authentification pour les données publiques
-            if (token && !failed.size && /token/i.test(err.message)) {
-                console.warn('[AniList API] Token refusé, nouvel essai anonyme.');
+            if (token && !failed.size && err.errors?.some(error => /token/i.test(error.message))) {
                 tokenPromise = Promise.resolve(''); // Inutile de le renvoyer aux prochaines requêtes
-                jobs.filter(job => job.authRequired).forEach(job => job.reject(err));
+                jobs.filter(job => job.authRequired).forEach(job => job.reject(new AniListError(LOGIN_MESSAGE, 401)));
                 return sendBatch(kind, jobs.filter(job => !job.authRequired), '');
             }
 
@@ -256,24 +309,30 @@
                 return;
             }
 
-            // Limite atteinte, réseau, panne persistante : inutile d'insister
-            jobs.forEach(job => job.reject(err));
+            // Limite atteinte, réseau, panne : nouvel essai plus tard
+            retryLater(kind, jobs, err);
         }
     }
 
     function enqueue(job) {
         const kind = job.operation.mutation ? 'mutation' : 'query';
-        const queue = queues[kind];
-        queue.push(job);
-        if (queue.length > 1) return; // Envoi déjà programmé
-        setTimeout(async () => {
+        queues[kind].push(job);
+        scheduleFlush(kind);
+    }
+
+    function scheduleFlush(kind) {
+        if (timers[kind]) return; // Envoi déjà programmé
+        timers[kind] = setTimeout(async () => {
+            timers[kind] = null;
+            // Limite atteinte entre-temps : on attend avec les autres
+            if (pausedUntil > Date.now()) return scheduleFlush(kind);
             const token = await getToken().catch(() => '');
-            const jobs = queue.splice(0);
+            const jobs = queues[kind].splice(0);
             const allowed = jobs.filter(item => token || !item.authRequired);
             jobs.filter(item => !allowed.includes(item))
-                .forEach(item => item.reject(new AniListError('Aucun token AniList valide.', 401)));
+                .forEach(item => item.reject(new AniListError(LOGIN_MESSAGE, 401)));
             sendBatch(kind, allowed, token);
-        }, BATCH_DELAY_MS);
+        }, Math.max(BATCH_DELAY_MS, pausedUntil - Date.now()));
     }
 
     /**
@@ -285,7 +344,7 @@
         if (cacheKey && cache.has(cacheKey)) return cache.get(cacheKey);
 
         const promise = new Promise((resolve, reject) => {
-            enqueue({ operation, values, authRequired, resolve, reject });
+            enqueue({ operation, values, authRequired, attempts: 0, resolve, reject });
         });
 
         if (cacheKey) {

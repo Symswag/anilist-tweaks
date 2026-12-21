@@ -10,6 +10,7 @@ Extension Chrome (Manifest V3) qui améliore anilist.co, automatise les pop-ups 
 - Les styles vont dans `styles/anilist.css` (anilist.co) ou `popup/popup.css`, pas dans des `style.cssText`. Seule exception : `content-video-sync.js` injecte son CSS via `AT.utils.injectStyle`, car il tourne sur des sites tiers.
 - Construire le DOM avec `AT.utils.el()` / `textContent`. Toute donnée externe insérée en HTML passe par `AT.utils.escapeHtml`.
 - Lire les données via l'API AniList (`AT.anilistApi`) plutôt qu'en parsant le DOM d'AniList, qui change souvent.
+- Pas de `console.*` pour une erreur prévisible (réseau, token, Supabase) : la créer avec `AT.utils.userError` (ou `AniListError`) et la signaler avec `AT.notify.error(err, { title, userAction })`, qui affiche un pop-up. La console est réservée aux bugs imprévus. Les échecs de données secondaires (calendriers VF) restent silencieux.
 - L'API AniList est limitée en nombre de requêtes : lancer les appels en parallèle (`Promise.all`) pour qu'ils soient regroupés, jamais un par un dans une boucle `await`.
 
 ## Structure
@@ -20,6 +21,7 @@ popup/                        Page de configuration (popup.html / .css / .js)
 styles/anilist.css            Tout le CSS injecté sur anilist.co
 scripts/common/config.js      AT.config : DEFAULTS (source unique des valeurs par défaut), load(), parseListsConfig()
 scripts/common/utils.js       AT.utils : el, svgIcon, escapeHtml, injectStyle, debounce, daysSince, formatDuration…
+scripts/common/network.js     AT.network : cause réelle d'un échec réseau (429, panne, hors ligne…) via un essai du service worker, messages par code HTTP, délais avant renvoi automatique (retryDelay) et annonce de l'attente (onWait)
 scripts/api/anilistApi.js     AT.anilistApi : client GraphQL AniList (opérations simultanées regroupées en une requête, cache de promesses, token optionnel/obligatoire)
 scripts/api/supabaseApi.js    AT.supabaseApi.createClient(config) → null si Supabase n'est pas configuré
 scripts/api/historySync.js    AT.historySync.run(config) : activités AniList → upsert Supabase (lève une erreur en cas d'échec)
@@ -27,7 +29,7 @@ scripts/api/supabaseManagement.js AT.supabaseManagement : connexion OAuth Supaba
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
 background.js                 Service worker : calendrier Crunchyroll à la demande (CORS) et flux OAuth Supabase (survit à la fermeture du popup)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
-scripts/anilist/core/         router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
+scripts/anilist/core/         notify.js (pop-ups d'erreur), router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
@@ -62,7 +64,7 @@ Les handlers du routeur sont appelés à chaque mutation du DOM (avec debounce) 
 
 ## Configuration
 
-Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` est stocké en JSON sérialisé, pour rester compatible avec les anciennes versions.
+Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js`, `network.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` est stocké en JSON sérialisé, pour rester compatible avec les anciennes versions.
 
 ## Vérifier un changement
 

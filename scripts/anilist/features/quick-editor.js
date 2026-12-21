@@ -154,7 +154,7 @@
             saveBtn.textContent = '...';
             try {
                 const updated = await AT.anilistApi.saveMediaListEntry(media.id, payload);
-                if (!updated) throw new Error('Réponse vide');
+                if (!updated) throw AT.utils.userError('AniList a renvoyé une réponse vide.');
 
                 currentEntry = { ...currentEntry, ...updated };
                 updateNativeStatusButton(updated.status);
@@ -163,8 +163,7 @@
                 clearTimeout(statusMsgTimer);
                 statusMsgTimer = setTimeout(() => statusMsg.classList.remove('is-visible'), 2000);
             } catch (err) {
-                console.error('[Quick Editor] Erreur de sauvegarde :', err);
-                alert(`Erreur lors de la mise à jour sur AniList : ${err.message}`);
+                AT.notify.error(err, { title: 'Modification non enregistrée', userAction: true });
             } finally {
                 saveBtn.disabled = false;
                 saveBtn.textContent = 'Sauvegarder';
@@ -187,7 +186,7 @@
                     const [media, viewer] = await Promise.all([
                         AT.anilistApi.getMedia(mediaId),
                         AT.anilistApi.getViewer().catch(err => {
-                            console.warn('[Quick Editor] Viewer indisponible :', err.message);
+                            AT.notify.error(err, { title: 'Compte AniList indisponible' });
                             return null;
                         })
                     ]);

@@ -57,14 +57,18 @@
        --------------------------------------------------------------------- */
 
     let statusTimer = null;
-    function showStatus(message, isError = false) {
+    function showStatus(message, isError = false, duration = isError ? 4000 : 2000) {
         const status = $('status');
         status.textContent = message;
         status.classList.toggle('is-error', isError);
         status.classList.toggle('is-success', !isError);
         clearTimeout(statusTimer);
-        statusTimer = setTimeout(() => { status.textContent = ''; }, isError ? 4000 : 2000);
+        statusTimer = setTimeout(() => { status.textContent = ''; }, duration);
     }
+
+    AT.network.onWait((message, seconds) => {
+        showStatus(`${message} Nouvel essai automatique dans ${seconds} s.`, true, seconds * 1000);
+    });
 
     /* ---------------------------------------------------------------------
        Selects de listes AniList
@@ -261,7 +265,6 @@
             renderSupabaseStatus();
             showStatus('Configuration sauvegardée !');
         } catch (err) {
-            console.error('[AniList Tweaks] Sauvegarde impossible :', err);
             showStatus(`Erreur : ${err.message}`, true);
         }
     }
@@ -289,11 +292,11 @@
         $('anilistUsername').disabled = connected;
     }
 
-    /** Charge le pseudo et les listes du compte connecté. Renvoie false si le token est invalide. */
+    /** Charge le pseudo et les listes du compte connecté. Renvoie le message d'erreur en cas d'échec, sinon null. */
     async function loadViewer() {
         try {
             const viewer = await AT.anilistApi.getViewer();
-            if (!viewer) return false;
+            if (!viewer) return 'Compte AniList introuvable.';
 
             const animeOptions = viewer.mediaListOptions?.animeList || {};
             availableLists = Array.from(new Set([...(animeOptions.sectionOrder || []), ...(animeOptions.customLists || [])]));
@@ -301,10 +304,9 @@
             $('anilistUsername').value = viewer.name;
             await chrome.storage.sync.set({ anilistUsername: viewer.name });
             refreshListSelects();
-            return true;
+            return null;
         } catch (err) {
-            console.error('[AniList Tweaks] Chargement du compte AniList impossible :', err);
-            return false;
+            return err.message;
         }
     }
 
@@ -327,7 +329,8 @@
         await chrome.storage.sync.set({ anilistToken: token });
         AT.anilistApi.clearCache();
         setConnectedUI(true);
-        if (!(await loadViewer())) showStatus('Connecté, mais impossible de charger le compte.', true);
+        const error = await loadViewer();
+        if (error) showStatus(error, true);
     }
 
     async function logout() {
@@ -439,7 +442,6 @@
         try {
             await step();
         } catch (err) {
-            console.error('[AniList Tweaks] Supabase :', err);
             if (err.needsLogin) hideProjectPicker();
             setSupabaseStatus(err.message, 'error');
         } finally {
@@ -517,9 +519,8 @@
         }
 
         setConnectedUI(Boolean(items.anilistToken));
-        if (items.anilistToken && !(await loadViewer())) {
-            showStatus('Session AniList expirée : reconnecte-toi.', true);
-        }
+        const error = items.anilistToken ? await loadViewer() : null;
+        if (error) showStatus(error, true);
     }
 
     init();

@@ -71,7 +71,7 @@
             shared = { signature, fetchedAt: Date.now(), lists };
             // Non bloquant : sans copie partagée, la prochaine page refera simplement la requête
             chrome.storage.local.set({ [AT.anilistApi.COLLECTION_KEY]: shared })
-                .catch(err => console.warn('[AniList Tweaks] Collection non mise en cache :', err));
+                .catch(() => {});
         }
         current = { fetchedAt: shared.fetchedAt, result: buildResult(shared.lists) };
         return current.result;
@@ -90,7 +90,7 @@
         loading ??= load()
             .catch(err => {
                 failedAt = Date.now();
-                console.error('[AniList Tweaks] Collection indisponible :', err);
+                AT.notify.error(err, { title: 'Impossible de charger tes listes' });
                 return null;
             })
             .finally(() => { loading = null; });

@@ -13,6 +13,7 @@
     const TRIGGER_PERCENTAGE = 91;
     const PROGRESS_COLOR = '#00ffff';
     const FINISH_COLOR = '#3ecf8e';
+    const ERROR_COLOR = '#e55252';
     const CIRCLE_LENGTH = 2 * Math.PI * 20;
 
     const SUPPORTED_SITES = [
@@ -29,6 +30,8 @@
         .ad-spinner-bg { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 4; }
         .ad-spinner-progress { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: ${CIRCLE_LENGTH}; }
         #ad-countdown-number { font-size: 18px; font-weight: bold; font-family: "Segoe UI", Roboto, sans-serif; z-index: 2; background: transparent !important; box-shadow: none !important; border: none !important; }
+        #ad-countdown-message { position: absolute; top: 50px; right: 0; width: max-content; max-width: 260px; padding: 8px 12px; border-radius: 6px; background: rgba(14, 15, 18, 0.95); color: #fff; font: 14px/1.4 "Segoe UI", Roboto, sans-serif; }
+        #ad-countdown-message:empty { display: none; }
     `;
 
     /** Site pris en charge pour la page (ou l'iframe) courante. */
@@ -60,13 +63,48 @@
                     <circle class="ad-spinner-bg" cx="25" cy="25" r="20"></circle>
                     <circle class="ad-spinner-progress" cx="25" cy="25" r="20"></circle>
                 </svg>
-                <span id="ad-countdown-number"></span>`
+                <span id="ad-countdown-number"></span>
+                <div id="ad-countdown-message" role="alert"></div>`
         });
 
         let wrapper = video.closest('[data-testid="vilos-player"]') || video.parentElement;
         if (!wrapper || wrapper === document.documentElement) wrapper = document.body;
         wrapper.appendChild(overlay);
         return overlay;
+    }
+
+    let hideTimer = null;
+
+    /** Lance la synchronisation et affiche son résultat sur le lecteur (visible aussi en plein écran). */
+    async function finishSync(overlay, config) {
+        let message = '';
+        let failed = false;
+        AT.network.onWait((reason, seconds) => {
+            overlay.querySelector('#ad-countdown-message').textContent = `${reason} Nouvel essai automatique dans ${seconds} s.`;
+        });
+        try {
+            const { listError } = await AT.historySync.run(config);
+            if (listError) message = `Date enregistrée, mais retrait des listes impossible : ${listError.message}`;
+        } catch (err) {
+            failed = true;
+            if (!chrome.runtime?.id) {
+                message = "L'extension a été mise à jour : recharge la page.";
+            } else {
+                message = `Synchro impossible : ${err.message}`;
+                if (!err.isUserFacing) console.error('[AniList Tweaks] Synchro vidéo :', err); // Bug imprévu
+            }
+        }
+
+        const color = failed ? ERROR_COLOR : FINISH_COLOR;
+        const circle = overlay.querySelector('.ad-spinner-progress');
+        const counter = overlay.querySelector('#ad-countdown-number');
+        counter.textContent = failed ? '!' : '✓';
+        counter.style.color = color;
+        circle.style.transition = 'stroke-dashoffset 0.5s linear, stroke 0.5s linear';
+        circle.style.strokeDashoffset = 0;
+        circle.style.stroke = color;
+        overlay.querySelector('#ad-countdown-message').textContent = message;
+        hideTimer = setTimeout(() => overlay.classList.remove('ad-show'), message ? 8000 : 2000);
     }
 
     /** Affiche le compte à rebours puis lance la synchronisation. */
@@ -77,6 +115,8 @@
         const counter = overlay.querySelector('#ad-countdown-number');
         let timeLeft = duration;
 
+        clearTimeout(hideTimer);
+        overlay.querySelector('#ad-countdown-message').textContent = '';
         counter.textContent = timeLeft;
         counter.style.color = PROGRESS_COLOR;
         circle.style.stroke = PROGRESS_COLOR;
@@ -98,17 +138,8 @@
             }
 
             clearInterval(interval);
-            counter.textContent = '✓';
-            counter.style.color = FINISH_COLOR;
-            circle.style.transition = 'stroke-dashoffset 0.5s linear, stroke 0.5s linear';
-            circle.style.strokeDashoffset = 0;
-            circle.style.stroke = FINISH_COLOR;
-
-            AT.historySync.run(config)
-                .then(count => console.log(`[AniList Tweaks] Synchro terminée (${count} date(s) enregistrée(s)).`))
-                .catch(err => console.error('[AniList Tweaks] Erreur de synchronisation :', err));
-
-            setTimeout(() => overlay.classList.remove('ad-show'), 2000);
+            counter.textContent = '…';
+            finishSync(overlay, config);
         }, 1000);
     }
 

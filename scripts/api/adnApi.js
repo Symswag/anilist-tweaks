@@ -161,8 +161,7 @@
                     });
                 }
                 cache.media[media.id] = entry;
-            } catch (err) {
-                console.warn('[AniList Tweaks] ADN :', err);
+            } catch {
                 break; // API indisponible : inutile d'insister pour les autres
             }
         }

@@ -40,17 +40,14 @@
             if (button.disabled) return;
             setState(button, 'loading');
             try {
-                const count = await AT.historySync.run(config);
+                const { count, listError } = await AT.historySync.run(config);
                 setState(button, 'success', count ? `Synchro réussie ! (${count})` : null);
                 setTimeout(() => setState(button, 'idle'), 2500);
+                if (listError) AT.notify.error(listError, { title: 'Synchro réussie, mais retrait des listes impossible', userAction: true });
             } catch (err) {
-                console.error('[AniList Tweaks] Erreur de synchronisation :', err);
+                AT.notify.error(err, { title: 'Synchronisation impossible', userAction: true });
                 setState(button, 'error');
-                button.title = err.message;
-                setTimeout(() => {
-                    button.removeAttribute('title');
-                    setState(button, 'idle');
-                }, 3000);
+                setTimeout(() => setState(button, 'idle'), 3000);
             }
         });
         return button;

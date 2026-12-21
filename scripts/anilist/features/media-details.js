@@ -167,7 +167,7 @@
                         AT.anilistApi.getMedia(mediaId),
                         supabase
                             ? supabase.getCompletionDate(mediaId).catch(err => {
-                                console.error('[AniList Tweaks] Date Supabase indisponible :', err);
+                                AT.notify.error(err, { title: 'Dates de visionnage indisponibles' });
                                 return null;
                             })
                             : null

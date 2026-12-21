@@ -7,6 +7,7 @@
    ========================================================================== */
 
 importScripts(
+    'scripts/common/network.js',
     'scripts/api/crunchyrollApi.js',
     'scripts/api/adnApi.js',
     'scripts/api/netflixApi.js',
@@ -48,6 +49,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // État de la VF des anime affichés dans le centre de notifications
     if (message?.type === 'at:vf-refresh') {
         refreshVf(message).then(() => sendResponse({ ok: true }));
+        return true;
+    }
+    // Cause d'un échec réseau, illisible depuis une page (cf. AT.network)
+    if (message?.type === 'at:probe') {
+        globalThis.AT.network.probe(message.request).then(sendResponse);
         return true;
     }
     if (message?.type !== 'at:cr-calendar-refresh') return false;

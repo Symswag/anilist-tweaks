@@ -614,7 +614,7 @@
                     center.notifs = notifs;
                     render();
                 } catch (err) {
-                    if (!contextLost()) console.error('[AniList Tweaks] Notifications :', err);
+                    if (!contextLost()) AT.notify.error(err, { title: 'Notifications indisponibles' });
                 } finally {
                     running = false;
                     if (pending) {

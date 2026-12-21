@@ -155,7 +155,6 @@
                 await chrome.storage.local.set({ [STORAGE_KEY]: fresh });
                 return fresh;
             } catch (err) {
-                console.warn('[AniList Tweaks] Calendrier Crunchyroll :', err);
                 // Garde les anciennes données, mais retente seulement dans 15 min
                 const failed = {
                     fetchedAt: Date.now() - MAX_AGE_MS + 15 * 60 * 1000,
@@ -259,8 +258,7 @@
                 cache.series[id] = { vf: seasons.some(season => season.vf > 0), seasons, checkedAt: Date.now() };
                 cache.wanted = cache.wanted.filter(wantedId => wantedId !== id);
             }
-        } catch (err) {
-            console.warn('[AniList Tweaks] VF des séries Crunchyroll :', err);
+        } catch {
             cache.wanted = [...new Set([...cache.wanted, ...ids.filter(id => isSeriesStale(cache.series[id]))])];
         }
         await chrome.storage.local.set({ [SERIES_KEY]: cache });

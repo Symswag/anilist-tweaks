@@ -30,10 +30,10 @@
         try {
             const result = handler(route, changed);
             if (result instanceof Promise) {
-                result.catch(err => console.error('[AniList Tweaks]', err));
+                result.catch(err => AT.notify.error(err));
             }
         } catch (err) {
-            console.error('[AniList Tweaks]', err);
+            AT.notify.error(err);
         }
     }
 
@@ -108,7 +108,7 @@
                 insert(element, target);
             } catch (err) {
                 skippedPath = route.path;
-                console.error(`[AniList Tweaks] Erreur du bloc "${id}" :`, err);
+                AT.notify.error(err, { title: 'Impossible de charger la fiche' });
             } finally {
                 if (pendingPath === route.path) pendingPath = null;
             }

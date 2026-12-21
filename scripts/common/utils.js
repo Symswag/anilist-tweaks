@@ -112,6 +112,11 @@
         return `${d > 0 ? d + 'j ' : ''}${h}h ${m}min`;
     }
 
+    /** Erreur prévue, dont le message peut être affiché tel quel à l'utilisateur (cf. AT.notify). */
+    function userError(message) {
+        return Object.assign(new Error(message), { isUserFacing: true });
+    }
+
     /** Extrait l'ID d'anime d'un lien AniList ("/anime/123/..."). */
     function animeIdFromHref(href) {
         const match = (href || '').match(/\/anime\/(\d+)/);
@@ -129,6 +134,7 @@
         formatSeason,
         plural,
         formatDuration,
+        userError,
         animeIdFromHref
     };
 })();

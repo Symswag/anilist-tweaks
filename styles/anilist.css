@@ -580,3 +580,36 @@ span.release-status.custom-list-dot {
     box-shadow: 0 0 15px rgba(229, 82, 82, 0.3);
 }
 .at-sync-icon { width: 16px; height: 16px; fill: currentColor; }
+
+/* ---------- Pop-ups d'erreur ---------- */
+
+@keyframes at-toast-in { from { opacity: 0; transform: translateY(-8px); } }
+
+#at-toasts {
+    position: fixed; top: 90px; right: 24px;
+    z-index: 10002;
+    display: flex; flex-direction: column; gap: 10px;
+    width: 340px; max-width: calc(100vw - 48px);
+    pointer-events: none;
+}
+.at-toast {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 14px 16px;
+    background: rgb(var(--color-foreground));
+    border-left: 4px solid rgb(var(--color-red)); border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+    animation: at-toast-in 0.2s ease;
+}
+.at-toast-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.at-toast-title { font-size: 1.4rem; font-weight: 700; color: rgb(var(--color-text)); }
+.at-toast-message { margin-top: 4px; font-size: 1.3rem; line-height: 1.4; color: rgb(var(--color-text-lighter)); }
+.at-toast-close {
+    padding: 0 4px;
+    background: none; border: none;
+    font-size: 2rem; line-height: 1; color: rgb(var(--color-text-lighter));
+    cursor: pointer;
+}
+.at-toast-close:hover { color: rgb(var(--color-text)); }
+.at-toast.is-waiting { border-left-color: rgb(var(--color-blue)); }
+.at-toast-countdown { margin-top: 6px; font-size: 1.3rem; font-weight: 600; color: rgb(var(--color-blue)); }

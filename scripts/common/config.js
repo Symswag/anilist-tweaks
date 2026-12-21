@@ -42,9 +42,8 @@
         try {
             const parsed = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
             return Array.isArray(parsed) ? parsed.filter(item => item && item.name) : [];
-        } catch (err) {
-            console.error('[AniList Tweaks] listsConfig invalide :', err);
-            return [];
+        } catch {
+            return []; // Valeur illisible : traitée comme une configuration vide
         }
     }
 
