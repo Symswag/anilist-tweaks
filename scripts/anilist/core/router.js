@@ -2,6 +2,8 @@
    ROUTEUR SPA ANILIST
    Un seul MutationObserver (avec debounce) pour toute l'extension : chaque
    module s'enregistre et est notifié à chaque mise à jour du DOM / de l'URL.
+   Les handlers « immediate » sont aussi appelés avant l'affichage de l'image
+   suivante, pour que leurs ajouts apparaissent en même temps que la page.
    Les handlers doivent être idempotents.
    ========================================================================== */
 
@@ -12,6 +14,8 @@
     if (AT.router) return;
 
     const handlers = [];
+    const immediateHandlers = [];
+    let frameRequested = false;
     let lastPath = null;
     let started = false;
 
@@ -44,12 +48,26 @@
         handlers.forEach(handler => runHandler(handler, route, changed));
     }
 
+    /** Appelle les handlers immédiats avant le prochain affichage (une seule fois par image). */
+    function scheduleImmediate() {
+        if (frameRequested || !immediateHandlers.length) return;
+        frameRequested = true;
+        requestAnimationFrame(() => {
+            frameRequested = false;
+            const route = getRoute();
+            immediateHandlers.forEach(handler => runHandler(handler, route, false));
+        });
+    }
+
     /**
      * Enregistre un handler (route, pathChanged) => void.
      * Si le routeur est déjà démarré, le handler est appelé immédiatement.
+     * immediate : appelé aussi sans debounce, à chaque image où le DOM change
+     * (à réserver aux handlers légers ; `pathChanged` y vaut toujours false).
      */
-    function register(handler) {
+    function register(handler, { immediate = false } = {}) {
         handlers.push(handler);
+        if (immediate) immediateHandlers.push(handler);
         if (started) runHandler(handler, getRoute(), true);
     }
 
@@ -58,9 +76,17 @@
         started = true;
 
         const scheduleDispatch = AT.utils.debounce(dispatch, 150, 500);
-        new MutationObserver(scheduleDispatch).observe(document.body, { childList: true, subtree: true });
+        new MutationObserver(() => {
+            scheduleImmediate();
+            scheduleDispatch();
+        }).observe(document.body, { childList: true, subtree: true });
         window.addEventListener('popstate', scheduleDispatch);
         dispatch();
+    }
+
+    /** Rappelle tous les handlers, quand des données ont changé sans mutation du DOM. */
+    function refresh() {
+        if (started) dispatch();
     }
 
     /**
@@ -115,5 +141,5 @@
         });
     }
 
-    AT.router = { getRoute, register, registerMediaBlock, start };
+    AT.router = { getRoute, register, registerMediaBlock, refresh, start };
 })();

@@ -29,6 +29,9 @@
         });
     }
 
+    // Ce qui est affiché sur chaque carte : { mediaId, dates, customListMap }
+    const decorated = new WeakMap();
+
     /** Retire ce qui a été ajouté à une carte (AniList réutilise les cartes lors d'un filtrage). */
     function resetCard(card) {
         card.querySelectorAll('.custom-watch-date-icon, .custom-list-dot').forEach(node => node.remove());
@@ -57,30 +60,49 @@
         card.style.setProperty('--at-list-shadow', shadows.join(', '));
     }
 
+    /** Décore les cartes nouvelles, réutilisées par AniList ou dont les données ont changé. */
+    function decorateCards(dates, customListMap) {
+        if (!dates && !customListMap) return;
+        document.querySelectorAll('.entry-card').forEach(card => {
+            const link = card.querySelector('.title a[href*="/anime/"]') || card.querySelector('a[href*="/anime/"]');
+            const mediaId = animeIdFromHref(link?.getAttribute('href'));
+            if (!mediaId) return;
+
+            const previous = decorated.get(card);
+            if (previous?.mediaId === mediaId && previous.dates === dates && previous.customListMap === customListMap) return;
+
+            resetCard(card);
+            decorated.set(card, { mediaId, dates, customListMap });
+            decorateCard(card, mediaId, dates, customListMap);
+        });
+    }
+
     (AT.features ??= []).push({
         name: 'list-cards',
         init(config) {
+            let dates = null;
+            let customListMap = null;
+
             AT.router.register(async route => {
                 if (!route.path.includes('/animelist')) return;
-                if (!document.querySelector('.entry-card')) return;
 
-                const [dates, collection] = await Promise.all([
-                    AT.watchHistory.getDates(),
-                    config.listsConfig.length ? AT.collection.get() : null
+                // Données déjà connues : affichées tout de suite
+                decorateCards(dates, customListMap);
+
+                // Chargement lancé sans attendre les cartes ; chaque source s'affiche dès qu'elle est prête
+                await Promise.all([
+                    AT.watchHistory.getDates().then(result => {
+                        if (!result || result === dates) return;
+                        dates = result;
+                        decorateCards(dates, customListMap);
+                    }),
+                    config.listsConfig.length && AT.collection.get().then(result => {
+                        if (!result || result.customListMap === customListMap) return;
+                        customListMap = result.customListMap;
+                        decorateCards(dates, customListMap);
+                    })
                 ]);
-                const customListMap = collection?.customListMap || null;
-                if (!dates && !customListMap) return;
-
-                document.querySelectorAll('.entry-card').forEach(card => {
-                    const link = card.querySelector('.title a[href*="/anime/"]') || card.querySelector('a[href*="/anime/"]');
-                    const mediaId = animeIdFromHref(link?.getAttribute('href'));
-                    if (!mediaId || card.dataset.atMediaId === String(mediaId)) return;
-
-                    resetCard(card);
-                    card.dataset.atMediaId = String(mediaId);
-                    decorateCard(card, mediaId, dates, customListMap);
-                });
-            });
+            }, { immediate: true });
         }
     });
 })();

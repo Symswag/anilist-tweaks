@@ -65,7 +65,7 @@
             AT.router.register(route => {
                 colorListCards(route);
                 colorMediaCards();
-            });
+            }, { immediate: true });
         }
     });
 })();
