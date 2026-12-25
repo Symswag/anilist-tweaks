@@ -77,12 +77,32 @@ span.release-status.custom-list-dot {
 .at-watch-sorted .medialist:not(.cards) .list-entries { display: flex; flex-direction: column; }
 .at-watch-sorted .medialist .list-entries > * { order: var(--at-watch-order, 0); }
 
-/* Les styles natifs des groupes de filtres sont scopés par Vue : on les reproduit */
-.filters .at-watch-sort { margin-top: 20px; }
+/* Groupe sur une ligne, à gauche des icônes d'affichage d'AniList */
+.lists > .actions:has(> .at-watch-sort) { display: flex; align-items: center; gap: 10px; }
+.at-watch-sort { display: flex; align-items: center; gap: 10px; }
 .at-watch-sort .group-header {
-    margin-bottom: 10px;
     color: rgb(133, 150, 165);
     font-size: 1.3rem; font-weight: 400;
+    white-space: nowrap;
+}
+.at-watch-sort .el-select { width: 140px; }
+.at-watch-sort .el-input__inner { height: 36px; line-height: 36px; }
+
+/* Pas assez de place à côté du titre de la section : la ligne passe au-dessus */
+@media (max-width: 1040px) {
+    .lists > .actions:has(> .at-watch-sort) {
+        position: static;
+        justify-content: flex-end;
+        margin-bottom: 20px;
+    }
+}
+
+/* Mobile : libellé au-dessus, puis sélecteur étiré, bouton et icônes sur toute la largeur */
+@media (max-width: 760px) {
+    .lists > .actions:has(> .at-watch-sort) { align-items: flex-end; }
+    .at-watch-sort { flex: 1; min-width: 0; flex-wrap: wrap; }
+    .at-watch-sort .group-header { flex-basis: 100%; }
+    .at-watch-sort .el-select { flex: 1; width: auto; min-width: 0; }
 }
 
 /* Liste des choix : classes Element UI du tri natif, positionnée sous le sélecteur */
@@ -102,19 +122,19 @@ span.release-status.custom-list-dot {
     visibility: hidden; pointer-events: none;
 }
 
-/* Bouton "Charger toute la liste" : style des boutons des paramètres AniList ("Export JSON"),
-   à la largeur du sélecteur au-dessus */
+/* Bouton "Charger toute la liste" : icône seule, le texte est en infobulle */
 .at-watch-sort .at-load-all {
     display: flex; align-items: center; justify-content: center;
-    width: 180px;
-    margin-top: 10px; padding: 10px 15px;
+    flex: none;
+    width: 36px; height: 36px; padding: 0;
     border: none; border-radius: 4px;
     background: rgb(var(--color-blue));
     color: rgb(var(--color-text-bright));
-    font: inherit; font-size: 1.3rem;
     cursor: pointer;
     transition: 0.2s;
 }
+.at-watch-sort .at-load-all svg { width: 20px; height: 20px; fill: currentColor; }
+.at-watch-sort .at-load-all.is-loading svg { animation: at-spin 1s linear infinite; }
 .at-watch-sort .at-load-all:hover { box-shadow: rgba(49, 54, 68, 0.15) 0 1px 10px 0; }
 .at-watch-sort .at-load-all.is-loading { opacity: 0.7; }
 .at-watch-sort .at-load-all.is-done { background: rgb(var(--color-green)); }
