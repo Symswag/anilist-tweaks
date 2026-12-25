@@ -18,6 +18,8 @@
     const MAX_AGE_MS = DAY_MS;
     // Échec (page modifiée, réseau…) : nouvel essai dans 6 h
     const ERROR_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+    // Actualisation manuelle : on ne revérifie pas ce qui vient de l'être
+    const FORCED_MAX_AGE_MS = 5 * 60 * 1000;
 
     /** Extrait l'ID de titre d'une URL Netflix ("/title/81736884"). */
     function titleIdFromUrl(url) {
@@ -53,18 +55,19 @@
         return { titles: cache?.titles && typeof cache.titles === 'object' ? cache.titles : {} };
     }
 
-    function isStale(info) {
+    function isStale(info, force = false) {
         if (!info) return true;
-        return Date.now() - (info.checkedAt || 0) > (info.error ? ERROR_MAX_AGE_MS : MAX_AGE_MS);
+        const maxAge = force ? FORCED_MAX_AGE_MS : info.error ? ERROR_MAX_AGE_MS : MAX_AGE_MS;
+        return Date.now() - (info.checkedAt || 0) > maxAge;
     }
 
     /** Met à jour les titres demandés dont les données sont trop anciennes. Ne lève jamais d'exception. */
-    async function refresh(titleIds) {
+    async function refresh(titleIds, { force = false } = {}) {
         const cache = await readCache();
         Object.keys(cache.titles).forEach(id => {
             if (Date.now() - (cache.titles[id]?.checkedAt || 0) > 30 * DAY_MS) delete cache.titles[id];
         });
-        const ids = [...new Set((titleIds || []).map(String))].filter(id => isStale(cache.titles[id]));
+        const ids = [...new Set((titleIds || []).map(String))].filter(id => isStale(cache.titles[id], force));
         if (!ids.length) return cache;
 
         for (const id of ids) {

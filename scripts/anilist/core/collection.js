@@ -57,14 +57,14 @@
         return { lists, customListMap };
     }
 
-    async function load() {
+    async function load({ force = false } = {}) {
         const userName = await resolveUserName();
         if (!userName) return null;
 
         const wanted = wantedListNames();
         const signature = JSON.stringify([userName.toLowerCase(), ...wanted]);
 
-        let shared = await readShared(signature);
+        let shared = force ? null : await readShared(signature);
         if (!shared) {
             const collection = await AT.anilistApi.getUserCollection(userName);
             const lists = (collection?.lists || []).filter(list => wanted.has(list.name));
@@ -97,9 +97,15 @@
         return loading;
     }
 
+    /** Recharge les listes depuis AniList sans tenir compte des copies. Lève une erreur en cas d'échec. */
+    async function reload() {
+        return config ? load({ force: true }) : null;
+    }
+
     AT.collection = {
         configure(newConfig) { config = newConfig; },
         resolveUserName,
-        get
+        get,
+        reload
     };
 })();

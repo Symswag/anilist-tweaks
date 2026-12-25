@@ -52,6 +52,7 @@
     const ICONS = {
         bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
         close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+        refresh: 'M17.65 6.35A7.958 7.958 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
         restore: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18z'
     };
 
@@ -314,6 +315,9 @@
         list: null,
         tabs: null,
         footerBtn: null,
+        refreshBtn: null,
+        refreshing: false,
+        onRefresh: null, // Actualisation manuelle, définie à l'initialisation
         lastUnread: 0
     };
 
@@ -351,6 +355,14 @@
             on: { click: () => { center.showHidden = !center.showHidden; render(); } }
         });
 
+        center.refreshBtn = el('button', {
+            className: 'at-nc-icon-btn',
+            html: svgIcon(ICONS.refresh),
+            attrs: { type: 'button', title: 'Actualiser', 'aria-label': 'Actualiser les notifications' },
+            on: { click: () => center.onRefresh?.() }
+        });
+        setRefreshing(center.refreshing);
+
         center.panel = el('div', { className: 'at-nc-panel', attrs: { role: 'dialog', 'aria-label': 'Centre de notifications' } },
             el('div', { className: 'at-nc-header' },
                 el('span', { className: 'at-nc-heading', text: 'Notifications' }),
@@ -360,6 +372,7 @@
                     attrs: { type: 'button' },
                     on: { click: () => { markAllRead(); render(); } }
                 }),
+                center.refreshBtn,
                 el('button', {
                     className: 'at-nc-icon-btn',
                     html: svgIcon(ICONS.close),
@@ -383,6 +396,14 @@
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape' && isOpen()) closePanel();
         });
+    }
+
+    /** Fait tourner l'icône d'actualisation et bloque le bouton pendant le chargement. */
+    function setRefreshing(refreshing) {
+        center.refreshing = refreshing;
+        if (!center.refreshBtn) return;
+        center.refreshBtn.disabled = refreshing;
+        center.refreshBtn.classList.toggle('is-loading', refreshing);
     }
 
     function ensureCenter() {
@@ -623,6 +644,44 @@
                     }
                 }
             }
+
+            /**
+             * Bouton « Actualiser » : recharge les listes AniList et le calendrier
+             * Crunchyroll, puis revérifie la VF. Le panneau se met à jour au fur et à mesure.
+             */
+            async function forceRefresh() {
+                if (center.refreshing) return;
+                setRefreshing(true);
+                try {
+                    await Promise.all([
+                        AT.collection.reload(),
+                        // Échec du calendrier : silencieux, on garde les sorties déjà connues
+                        watchVf && chrome.runtime.sendMessage({ type: 'at:cr-calendar-refresh', force: true }).catch(() => {})
+                    ]);
+                    await refresh();
+
+                    const collection = await AT.collection.get();
+                    const caches = await AT.vfStatus.readCaches();
+                    const mediasOf = (name, keep) => (name && collection?.lists.find(l => l.name === name)?.entries || [])
+                        .filter(keep)
+                        .map(entry => entry.media);
+                    const shown = new Set(center.notifs.map(notif => notif.key));
+                    // Les résultats arrivent via chrome.storage.onChanged
+                    await Promise.all([
+                        AT.vfStatus.request(mediasOf(config.notifList, entry => shown.has(String(entry.media.id))), caches, { force: true }),
+                        AT.vfStatus.request(
+                            mediasOf(config.crVfList, entry => ADN_WATCH_STATUSES.has(entry.status)),
+                            caches,
+                            { adnOnly: true, force: true }
+                        )
+                    ]);
+                } catch (err) {
+                    AT.notify.error(err, { title: 'Actualisation impossible', userAction: true });
+                } finally {
+                    setRefreshing(false);
+                }
+            }
+            center.onRefresh = forceRefresh;
 
             // Lu / masqué depuis un autre onglet
             window.addEventListener('storage', event => {

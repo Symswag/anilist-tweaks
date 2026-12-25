@@ -31,6 +31,8 @@
     const SERIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
     // VF en cours de sortie : revérifiée toutes les 3 h
     const SERIES_DUBBING_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+    // Actualisation manuelle : on ne revérifie pas ce qui vient de l'être
+    const FORCED_MAX_AGE_MS = 5 * 60 * 1000;
 
     let token = null;      // { value, expiresAt }
     let refreshing = null; // Promesse du rafraîchissement en cours
@@ -184,11 +186,11 @@
     }
 
     /** Une VF en cours de sortie est revérifiée plus souvent qu'une VF terminée (ou absente). */
-    function isSeriesStale(info) {
+    function isSeriesStale(info, force = false) {
         // Ancien format (sans le détail des saisons) : à recharger
         if (!info || !Array.isArray(info.seasons)) return true;
         const dubbing = info.seasons.some(season => season.vf > 0 && season.vf < season.total);
-        const maxAge = dubbing ? SERIES_DUBBING_MAX_AGE_MS : SERIES_MAX_AGE_MS;
+        const maxAge = force ? FORCED_MAX_AGE_MS : dubbing ? SERIES_DUBBING_MAX_AGE_MS : SERIES_MAX_AGE_MS;
         return Date.now() - (info.checkedAt || 0) > maxAge;
     }
 
@@ -245,10 +247,10 @@
      * En cas d'échec, les IDs restent dans `wanted` pour que la page
      * crunchyroll.com (qui passe Cloudflare) fasse la vérification.
      */
-    async function refreshSeriesVf(seriesIds) {
+    async function refreshSeriesVf(seriesIds, { force = false } = {}) {
         const cache = await readSeriesVf();
         const ids = [...new Set((seriesIds || []).map(id => String(id).toUpperCase()))]
-            .filter(id => isSeriesStale(cache.series[id]));
+            .filter(id => isSeriesStale(cache.series[id], force));
         if (!ids.length) return cache;
 
         try {

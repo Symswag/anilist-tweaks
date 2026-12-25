@@ -288,6 +288,8 @@ span.release-status.custom-list-dot {
 }
 .at-nc-icon-btn svg { width: 16px; height: 16px; fill: currentColor; }
 .at-nc-icon-btn:hover { color: rgb(var(--color-text)); background: rgba(0, 0, 0, 0.2); }
+.at-nc-icon-btn:disabled { cursor: wait; }
+.at-nc-icon-btn.is-loading svg { animation: at-spin 1s linear infinite; }
 
 .at-nc-tabs {
     display: flex; gap: 6px;

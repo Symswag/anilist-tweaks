@@ -17,6 +17,7 @@ importScripts(
 /**
  * État de la VF d'une liste d'anime :
  * { crunchyroll: [seriesIds], netflix: [titleIds], adn: [{ id, titles }] }.
+ * `force` : revérifie aussi les données récentes (actualisation manuelle).
  * Chaque plateforme est indépendante : l'échec de l'une ne bloque pas les autres.
  * Les résultats arrivent aux pages via chrome.storage.onChanged.
  */
@@ -30,10 +31,11 @@ function refreshVf(request) {
 
 async function runVfRefresh(request) {
     const { crunchyrollApi, adnApi, netflixApi } = globalThis.AT;
+    const options = { force: Boolean(request.force) };
     await Promise.allSettled([
-        request.crunchyroll?.length ? crunchyrollApi.refreshSeriesVf(request.crunchyroll) : null,
-        request.netflix?.length ? netflixApi.refresh(request.netflix) : null,
-        request.adn?.length ? adnApi.refresh(request.adn) : null
+        request.crunchyroll?.length ? crunchyrollApi.refreshSeriesVf(request.crunchyroll, options) : null,
+        request.netflix?.length ? netflixApi.refresh(request.netflix, options) : null,
+        request.adn?.length ? adnApi.refresh(request.adn, options) : null
     ]);
 }
 

@@ -25,6 +25,8 @@
     // Série absente d'ADN : on ne recherche à nouveau qu'au bout d'une semaine
     const NOT_FOUND_MAX_AGE_MS = 7 * DAY_MS;
     const ACTIVE_WINDOW_MS = 14 * DAY_MS;
+    // Actualisation manuelle : on ne revérifie pas ce qui vient de l'être (ni les séries absentes d'ADN)
+    const FORCED_MAX_AGE_MS = 5 * 60 * 1000;
 
     async function getJson(path) {
         const response = await fetch(`${API_URL}${path}`, { credentials: 'omit' });
@@ -115,11 +117,11 @@
         return titles.map(normalizeTitle).filter(Boolean).join('|');
     }
 
-    function isStale(info, titles) {
+    function isStale(info, titles, force = false) {
         if (!info) return true;
         // Titres AniList modifiés : nouvelle recherche
         if (titles && info.titlesKey !== titlesKey(titles)) return true;
-        const maxAge = !info.show ? NOT_FOUND_MAX_AGE_MS : info.active ? ACTIVE_MAX_AGE_MS : MAX_AGE_MS;
+        const maxAge = !info.show ? NOT_FOUND_MAX_AGE_MS : force ? FORCED_MAX_AGE_MS : info.active ? ACTIVE_MAX_AGE_MS : MAX_AGE_MS;
         return Date.now() - (info.checkedAt || 0) > maxAge;
     }
 
@@ -127,13 +129,13 @@
      * Met à jour les anime demandés ([{ id, titles }]) dont les données sont trop anciennes.
      * Ne lève jamais d'exception : un anime en échec sera retenté au prochain appel.
      */
-    async function refresh(medias) {
+    async function refresh(medias, { force = false } = {}) {
         const cache = await readCache();
         // Oubli des anime qui ne sont plus demandés depuis un mois
         Object.keys(cache.media).forEach(id => {
             if (Date.now() - (cache.media[id]?.checkedAt || 0) > 30 * DAY_MS) delete cache.media[id];
         });
-        const todo = (medias || []).filter(media => media?.id && isStale(cache.media[media.id], media.titles || []));
+        const todo = (medias || []).filter(media => media?.id && isStale(cache.media[media.id], media.titles || [], force));
         if (!todo.length) return cache;
 
         for (const media of todo) {

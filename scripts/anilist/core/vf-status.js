@@ -69,39 +69,42 @@
     /**
      * Demande au service worker les données manquantes ou anciennes.
      * `options.adnOnly` : seule ADN est utile (détection des sorties VF).
+     * `options.force` : revérifie aussi les données récentes (actualisation manuelle).
+     * La promesse se termine quand le service worker a fini.
      */
-    function request(medias, caches, options = {}) {
+    async function request(medias, caches, options = {}) {
         const now = Date.now();
+        const force = Boolean(options.force);
         const due = key => {
-            if (now - (requestedAt.get(key) || 0) < REQUEST_INTERVAL_MS) return false;
+            if (!force && now - (requestedAt.get(key) || 0) < REQUEST_INTERVAL_MS) return false;
             requestedAt.set(key, now);
             return true;
         };
-        const message = { type: 'at:vf-refresh', crunchyroll: [], netflix: [], adn: [] };
+        const message = { type: 'at:vf-refresh', force, crunchyroll: [], netflix: [], adn: [] };
 
         medias.forEach(media => {
             if (!options.adnOnly) {
                 crunchyrollIds(media).forEach(id => {
-                    if (AT.crunchyrollApi.isSeriesStale(caches.crunchyroll[id]) && due(`cr:${id}`)) message.crunchyroll.push(id);
+                    if ((force || AT.crunchyrollApi.isSeriesStale(caches.crunchyroll[id])) && due(`cr:${id}`)) message.crunchyroll.push(id);
                 });
                 netflixIds(media).forEach(id => {
                     const info = caches.netflix[id];
-                    const stale = !info || now - (info.checkedAt || 0) > 24 * 60 * 60 * 1000;
+                    const stale = force || !info || now - (info.checkedAt || 0) > 24 * 60 * 60 * 1000;
                     if (stale && due(`nf:${id}`)) message.netflix.push(id);
                 });
             }
             // ADN : toujours recherché par le titre (AniList ne référence presque jamais ADN)
             const info = caches.adn[media.id];
-            if (isAdnStale(info) && due(`adn:${media.id}`)) {
+            if ((force || isAdnStale(info)) && due(`adn:${media.id}`)) {
                 message.adn.push({ id: media.id, titles: titles(media) });
             }
         });
 
         if (!message.crunchyroll.length && !message.netflix.length && !message.adn.length) return;
         try {
-            chrome.runtime.sendMessage(message).catch(() => {});
+            await chrome.runtime.sendMessage(message);
         } catch {
-            // Extension rechargée : ce content script n'a plus accès au runtime
+            // Service worker indisponible, ou extension rechargée (plus d'accès au runtime)
         }
     }
 
