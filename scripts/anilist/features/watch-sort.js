@@ -17,6 +17,7 @@
 
     const GROUP_ID = 'at-watch-sort';
     const SORTED_CLASS = 'at-watch-sorted';
+    const LOADING_CLASS = 'at-loading-all';
 
     const MODES = [
         { value: '', label: 'Désactivé' },
@@ -24,10 +25,9 @@
         { value: 'asc', label: 'Plus ancien' }
     ];
 
-    // Chargement complet : délai entre deux défilements et nombre de passes sans croissance
+    // Chargement complet : délai entre deux comptages et nombre de comptages sans croissance avant l'arrêt
     const LOAD_PASS_DELAY_MS = 150;
-    const STABLE_PASSES = 2;
-    const MAX_PASSES_PER_SECTION = 300;
+    const STABLE_PASSES = 3;
     const LOAD_LABEL = 'Charger toute la liste';
 
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -72,38 +72,33 @@
 
     /**
      * AniList n'affiche que 30 entrées par section et en ajoute quand le repère
-     * `.list-end` approche de l'écran (IntersectionObserver). Le content script
-     * n'a pas accès à Vue : on fait défiler chaque repère jusqu'à ce que la
-     * section ne grandisse plus, puis on revient à la position de départ.
+     * `.list-end` est proche de l'écran (IntersectionObserver, relancé après
+     * chaque ajout). Plutôt que de défiler, on épingle tous les repères dans
+     * l'écran via une classe sur <html> : les sections se remplissent seules,
+     * en parallèle, sans bouger la page.
      * @returns {Promise<boolean>} false si le chargement a été interrompu
      */
     async function loadAllEntries(onProgress, isCancelled) {
-        const startY = window.scrollY;
+        const root = document.documentElement;
+        let lastCount = -1;
+        let stablePasses = 0;
+
+        root.classList.add(LOADING_CLASS);
         try {
-            for (const section of document.querySelectorAll('.medialist .list-section')) {
-                let lastCount = -1;
-                let stablePasses = 0;
-                for (let pass = 0; stablePasses < STABLE_PASSES && pass < MAX_PASSES_PER_SECTION; pass++) {
-                    if (isCancelled()) return false;
-                    const end = section.querySelector(':scope > .list-end');
-                    if (!section.isConnected || !end) break;
+            while (stablePasses < STABLE_PASSES) {
+                // Onglet masqué : requestAnimationFrame attend, comme l'observateur d'AniList
+                await nextFrame();
+                await wait(LOAD_PASS_DELAY_MS);
+                if (isCancelled()) return false;
 
-                    end.scrollIntoView({ block: 'end', behavior: 'instant' });
-                    await nextFrame();
-                    await wait(LOAD_PASS_DELAY_MS);
-
-                    const count = section.querySelectorAll('.list-entries > *').length;
-                    if (count === lastCount) stablePasses++;
-                    else {
-                        stablePasses = 0;
-                        lastCount = count;
-                    }
-                    onProgress(countEntries());
-                }
+                const count = countEntries();
+                stablePasses = count === lastCount ? stablePasses + 1 : 0;
+                lastCount = count;
+                onProgress(count);
             }
             return true;
         } finally {
-            window.scrollTo({ top: startY, behavior: 'instant' });
+            root.classList.remove(LOADING_CLASS);
         }
     }
 

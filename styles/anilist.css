@@ -94,6 +94,14 @@ span.release-status.custom-list-dot {
 }
 .at-watch-sort-dropdown .el-select-dropdown__list { margin: 0; }
 
+/* Chargement complet : repères de fin de section épinglés à l'écran, pour qu'AniList
+   ajoute toutes les entrées sans défilement (voir watch-sort.js) */
+.at-loading-all .medialist .list-end {
+    position: fixed; top: 0; left: 0;
+    width: 1px; height: 1px;
+    visibility: hidden; pointer-events: none;
+}
+
 /* Bouton "Charger toute la liste" : style des boutons des paramètres AniList ("Export JSON"),
    à la largeur du sélecteur au-dessus */
 .at-watch-sort .at-load-all {
