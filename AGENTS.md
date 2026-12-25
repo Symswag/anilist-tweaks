@@ -29,7 +29,7 @@ scripts/api/supabaseManagement.js AT.supabaseManagement : connexion OAuth Supaba
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
 background.js                 Service worker : calendrier Crunchyroll à la demande (CORS) et flux OAuth Supabase (survit à la fermeture du popup)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
-scripts/anilist/core/         notify.js (pop-ups d'erreur), router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
+scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)

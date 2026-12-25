@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MESSAGES D'ERREUR AFFICHÉS À L'UTILISATEUR (anilist.co)
+   POP-UPS AFFICHÉS À L'UTILISATEUR (anilist.co), SURTOUT DES ERREURS
    Point de passage unique des erreurs : un problème compréhensible (réseau,
    connexion expirée…) s'affiche dans un pop-up, un bug imprévu va en console.
    ========================================================================== */
@@ -27,6 +27,16 @@
     function getContainer() {
         return document.getElementById(CONTAINER_ID)
             || document.body.appendChild(el('div', { id: CONTAINER_ID, attrs: { role: 'alert' } }));
+    }
+
+    /** Affiche un pop-up déjà construit, retiré après `duration` ms (jamais pendant qu'il est survolé). */
+    function show(toast, duration = DISPLAY_MS) {
+        getContainer().append(toast);
+        const close = () => {
+            if (toast.matches(':hover')) setTimeout(close, 1000);
+            else toast.remove();
+        };
+        setTimeout(close, duration);
     }
 
     /** `seconds` : attente en cours, affichée en compte à rebours jusqu'au nouvel essai. */
@@ -98,5 +108,5 @@
 
     AT.network.onWait((message, seconds) => showToast('Chargement en attente', message, seconds));
 
-    AT.notify = { error };
+    AT.notify = { error, show };
 })();

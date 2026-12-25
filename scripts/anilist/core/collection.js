@@ -99,6 +99,7 @@
 
     AT.collection = {
         configure(newConfig) { config = newConfig; },
+        resolveUserName,
         get
     };
 })();

@@ -84,6 +84,28 @@
     }`
     };
 
+    // Animes uniquement ; 50 activités, car des ajouts en « Planning » peuvent masquer le dernier visionnage
+    const ANIME_ACTIVITIES = {
+        types: { userId: 'Int' },
+        field: `Page(page: 1, perPage: 50) {
+        activities(userId: $userId, type: ANIME_LIST, sort: ID_DESC) {
+            ... on ListActivity {
+                status
+                progress
+                createdAt
+                media {
+                    id
+                    episodes
+                    title { userPreferred }
+                    coverImage { large }
+                    nextAiringEpisode { episode airingAt }
+                    mediaListEntry { status progress }
+                }
+            }
+        }
+    }`
+    };
+
     const USER_COLLECTION = {
         types: { userName: 'String' },
         field: `MediaListCollection(userName: $userName, type: ANIME) {
@@ -394,6 +416,13 @@
         return (page?.activities || []).filter(Boolean);
     }
 
+    /** Dernières activités d'anime d'un utilisateur, avec de quoi afficher le média (jamais mises en cache). */
+    async function getRecentAnimeActivities(userId) {
+        if (!userId) return [];
+        const page = await execute(ANIME_ACTIVITIES, { userId });
+        return (page?.activities || []).filter(Boolean);
+    }
+
     /** Collection complète (listes) d'un utilisateur. Requête lourde : passer par AT.collection, qui la met en cache. */
     async function getUserCollection(userName) {
         if (!userName) return null;
@@ -416,6 +445,7 @@
         getViewer,
         getUserId,
         getRecentListActivities,
+        getRecentAnimeActivities,
         getUserCollection,
         saveMediaListEntry,
         clearCache
