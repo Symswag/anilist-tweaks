@@ -468,22 +468,50 @@ span.release-status.custom-list-dot {
 .at-link-hub-list { display: flex; flex-direction: column; gap: 8px; }
 
 .at-link-btn {
+    position: relative; isolation: isolate; overflow: hidden;
     display: flex; align-items: center; justify-content: space-between;
     padding: 8px 12px;
     background: rgba(255, 255, 255, 0.05);
     border-left: 4px solid var(--at-site-color);
     border-radius: 4px;
-    color: #edf1f5;
     font-size: 13px; font-weight: 600;
     text-decoration: none;
     transition: background 0.2s;
 }
-.at-link-btn:hover { background: rgba(255, 255, 255, 0.1); }
+/* Sélecteur volontairement spécifique : il doit l'emporter sur "a:visited" et "a:visited:hover" d'AniList */
+.at-link-hub a.at-link-btn:any-link { color: #edf1f5; }
 .at-link-btn.is-direct { background: rgba(255, 255, 255, 0.12); }
-.at-link-btn.is-direct:hover { background: rgba(255, 255, 255, 0.18); }
 .at-link-btn-main { display: flex; align-items: center; gap: 8px; }
 .at-link-btn-main img { display: block; border-radius: 2px; }
 .at-link-btn-icon { font-size: 11px; opacity: 0.6; }
+
+/* Survol : la couleur du site se déploie depuis la gauche et le contenu glisse.
+   Le lien lui-même ne bouge pas, pour éviter un clignotement quand le curseur est sur son bord. */
+.at-link-btn::before {
+    content: '';
+    position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(90deg, var(--at-site-color), transparent);
+    opacity: 0.3;
+    transform: scaleX(0); transform-origin: left;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.at-link-btn-main,
+.at-link-btn-main img,
+.at-link-btn-icon { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s; }
+
+.at-link-btn:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.1); }
+.at-link-btn.is-direct:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.18); }
+.at-link-btn:is(:hover, :focus-visible)::before { transform: scaleX(1); }
+.at-link-btn:is(:hover, :focus-visible) .at-link-btn-main { transform: translateX(4px); }
+.at-link-btn:is(:hover, :focus-visible) .at-link-btn-main img { transform: scale(1.2); }
+.at-link-btn:is(:hover, :focus-visible) .at-link-btn-icon { opacity: 1; transform: scale(1.25) rotate(-12deg); }
+
+@media (prefers-reduced-motion: reduce) {
+    .at-link-btn::before,
+    .at-link-btn-main,
+    .at-link-btn-main img,
+    .at-link-btn-icon { transition: none; }
+}
 
 /* ---------- Édition rapide ---------- */
 
