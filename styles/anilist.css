@@ -589,8 +589,6 @@ span.release-status.custom-list-dot {
     cursor: pointer; user-select: none;
 }
 .at-quick-editor .qe-title { font-size: 1.3rem; font-weight: 700; color: #edf1f5; }
-.at-quick-editor .qe-status-msg { font-size: 1.1rem; color: #3ecf8e; opacity: 0; transition: opacity 0.3s ease; }
-.at-quick-editor .qe-status-msg.is-visible { opacity: 1; }
 .at-quick-editor .qe-arrow { font-size: 0.9rem; color: #9fadbd; transition: transform 0.2s ease; }
 .at-quick-editor.is-expanded .qe-arrow { transform: rotate(180deg); }
 
@@ -704,7 +702,7 @@ span.release-status.custom-list-dot {
 }
 .at-sync-icon { width: 16px; height: 16px; fill: currentColor; }
 
-/* ---------- Pop-ups d'erreur ---------- */
+/* ---------- Pop-ups (erreurs, confirmations) ---------- */
 
 @keyframes at-toast-in { from { opacity: 0; transform: translateY(-8px); } }
 
@@ -737,6 +735,47 @@ span.release-status.custom-list-dot {
 .at-toast.is-waiting { border-left-color: rgb(var(--color-blue)); }
 .at-toast-countdown { margin-top: 6px; font-size: 1.3rem; font-weight: 600; color: rgb(var(--color-blue)); }
 
+/* ---------- Confirmation de l'édition rapide ---------- */
+
+@keyframes at-saved-pop { from { transform: scale(0); } }
+
+/* Même coin, même jaquette et même barre de progression que le rappel du profil (at-resume-*) */
+.at-toast.at-saved-toast {
+    position: fixed; bottom: 24px; left: 24px;
+    overflow: hidden;
+    width: 340px; max-width: calc(100vw - 48px);
+    gap: 0; padding: 0;
+    border-left-color: rgb(var(--color-green)); border-radius: 10px;
+    animation: at-resume-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.at-saved-toast .at-resume-cover { width: 64px; min-height: 92px; align-self: stretch; }
+.at-saved-toast .at-toast-body { align-self: center; padding: 12px 36px 15px 14px; }
+.at-saved-label {
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 5px;
+    font-size: 1.1rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    color: rgb(var(--color-green));
+}
+.at-saved-check {
+    width: 16px; height: 16px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgb(var(--color-green)); border-radius: 50%;
+    animation: at-saved-pop 0.4s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+.at-saved-check svg { width: 11px; height: 11px; fill: #fff; }
+.at-saved-toast .at-toast-title {
+    line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.at-saved-toast .at-toast-message { font-size: 1.2rem; }
+.at-saved-toast .at-toast-close { position: absolute; top: 8px; right: 8px; }
+.at-saved-toast .at-resume-progress::before { background: rgb(var(--color-green)); }
+
+@media (prefers-reduced-motion: reduce) {
+    .at-toast.at-saved-toast,
+    .at-saved-check { animation: none; }
+}
+
 /* ---------- Rappel du dernier anime regardé (profil) ---------- */
 
 @keyframes at-resume-in { from { opacity: 0; transform: translateX(-24px); } }
@@ -754,7 +793,7 @@ span.release-status.custom-list-dot {
 }
 /* La cloche occupe ce coin sur petit écran : on se place au-dessus */
 @media (max-width: 1040px) {
-    .at-toast.at-resume-toast { left: 16px; bottom: 74px; }
+    .at-toast:is(.at-resume-toast, .at-saved-toast) { left: 16px; bottom: 74px; }
 }
 .at-resume-link {
     flex: 1; min-width: 0;

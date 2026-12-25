@@ -7,7 +7,11 @@
     'use strict';
 
     const AT = (globalThis.AT ??= {});
-    const { el, escapeHtml } = AT.utils;
+    const { el, svgIcon, escapeHtml } = AT.utils;
+
+    const SAVED_TOAST_ID = 'at-saved-toast';
+    const SAVED_DISPLAY_MS = 4000;
+    const CHECK_ICON = 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z';
 
     const STATUSES = [
         ['CURRENT', 'En cours (Watching)', 'Watching'],
@@ -38,6 +42,46 @@
         const label = STATUSES.find(([key]) => key === status)?.[2] || 'Add to List';
         const button = document.querySelector('.actions .list .add');
         if (button) button.textContent = label;
+    }
+
+    /** Pop-up de confirmation : ce qu'AniList a réellement enregistré. */
+    function showSavedToast(media, entry) {
+        // Sauvegardes successives : la dernière remplace la précédente
+        document.getElementById(SAVED_TOAST_ID)?.remove();
+
+        const total = media.episodes;
+        const progress = entry.progress ?? 0;
+        const statusLabel = STATUSES.find(([key]) => key === entry.status)?.[1].replace(/ \(.*\)$/, '');
+        const summary = [
+            statusLabel,
+            `Ép. ${progress}${total ? ` / ${total}` : ''}`,
+            entry.score ? `Note ${Math.round(entry.score / 10)}/10` : 'Non noté'
+        ].filter(Boolean).join(' · ');
+        const cover = media.coverImage?.large;
+
+        const toast = el('div', { className: 'at-toast at-saved-toast', id: SAVED_TOAST_ID },
+            cover && el('div', { className: 'at-resume-cover' }, el('img', { attrs: { src: cover, alt: '' } })),
+            el('div', { className: 'at-toast-body' },
+                el('div', { className: 'at-saved-label' },
+                    el('span', { className: 'at-saved-check', html: svgIcon(CHECK_ICON) }),
+                    'Enregistré'
+                ),
+                el('div', { className: 'at-toast-title', text: media.title.userPreferred || media.title.romaji }),
+                el('div', { className: 'at-toast-message', text: summary })
+            ),
+            // Nombre d'épisodes inconnu : pas de barre de progression
+            total && el('div', {
+                className: 'at-resume-progress',
+                style: { '--at-resume-ratio': Math.min(1, progress / total) }
+            }),
+            el('button', {
+                className: 'at-toast-close',
+                text: '×',
+                attrs: { type: 'button', 'aria-label': 'Fermer' },
+                on: { click: () => toast.remove() }
+            })
+        );
+        AT.notify.show(toast, SAVED_DISPLAY_MS);
     }
 
     function buildEditor(media, viewer, isExpandedByDefault) {
@@ -73,7 +117,6 @@
             html: `
                 <div class="qe-header">
                     <span class="qe-title">⚡ Édition Rapide</span>
-                    <span class="qe-status-msg">Enregistré !</span>
                     <span class="qe-arrow">▼</span>
                 </div>
                 <div class="qe-wrapper">
@@ -108,7 +151,6 @@
         const minusBtn = box.querySelector('.qe-prog-minus');
         const plusBtn = box.querySelector('.qe-prog-plus');
         const saveBtn = box.querySelector('.qe-save-btn');
-        const statusMsg = box.querySelector('.qe-status-msg');
 
         const getProgress = () => Math.max(0, parseInt(progressInput.value, 10) || 0);
 
@@ -137,8 +179,6 @@
             }
         });
 
-        let statusMsgTimer = null;
-
         saveBtn.addEventListener('click', async () => {
             const progress = getProgress();
             if (total && progress === total) statusSelect.value = 'COMPLETED';
@@ -158,10 +198,7 @@
 
                 currentEntry = { ...currentEntry, ...updated };
                 updateNativeStatusButton(updated.status);
-
-                statusMsg.classList.add('is-visible');
-                clearTimeout(statusMsgTimer);
-                statusMsgTimer = setTimeout(() => statusMsg.classList.remove('is-visible'), 2000);
+                showSavedToast(media, updated);
             } catch (err) {
                 AT.notify.error(err, { title: 'Modification non enregistrée', userAction: true });
             } finally {
