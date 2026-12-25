@@ -413,21 +413,51 @@ span.release-status.custom-list-dot {
 
 /* --c : couleur principale du badge */
 .at-badge {
+    --at-badge-shine: color-mix(in srgb, var(--c) 40%, transparent);
+    position: relative;
     display: inline-flex; align-items: center;
     padding: 8px 16px;
     border-radius: 6px;
     font-size: 1.3rem; font-weight: 600; line-height: 1;
     color: var(--c);
     background-color: color-mix(in srgb, var(--c) 12%, transparent);
+    /* Reflet hors champ au repos, il traverse le badge au survol */
+    background-image: linear-gradient(110deg, transparent 43%, var(--at-badge-shine) 50%, transparent 57%);
+    background-size: 250% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
     text-decoration: none;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.2s, color 0.2s, background-color 0.2s, box-shadow 0.2s;
 }
-.at-badge-icon { width: 16px; height: 16px; margin-right: 8px; fill: currentColor; flex-shrink: 0; }
-.at-badge.is-link:hover {
+.at-badge-icon {
+    width: 16px; height: 16px; margin-right: 8px; fill: currentColor; flex-shrink: 0;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Le reflet n'a de transition qu'au survol : il revient à sa place sans repasser en sens inverse */
+.at-badge:is(:hover, :focus-visible) {
+    background-color: color-mix(in srgb, var(--c) 20%, transparent);
+    background-position: 0 0;
+    transition: transform 0.2s, color 0.2s, background-color 0.2s, box-shadow 0.2s, background-position 0.6s ease-out;
+}
+.at-badge:is(:hover, :focus-visible) .at-badge-icon { transform: scale(1.25) rotate(-10deg); }
+
+/* Genres (cliquables) : :any-link l'emporte sur la règle "a:visited" d'AniList */
+.at-badge.is-link:any-link { color: var(--c); }
+.at-badge.is-link:is(:hover, :focus-visible) {
+    --at-badge-shine: rgba(255, 255, 255, 0.45);
     transform: translateY(-2px);
     color: #fff;
     background-color: var(--c);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 30%, transparent);
+}
+/* Comble l'espace laissé sous le badge soulevé, pour ne pas perdre le survol sur son bord bas */
+.at-badge.is-link:hover::after { content: ''; position: absolute; inset: 100% 0 auto; height: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .at-badge,
+    .at-badge:is(:hover, :focus-visible),
+    .at-badge-icon { transition: none; }
 }
 
 /* ---------- Cartes : couleur du score (rouge → vert) ---------- */
