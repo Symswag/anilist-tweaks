@@ -402,6 +402,13 @@ span.release-status.custom-list-dot {
     box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 30%, transparent);
 }
 
+/* ---------- Cartes : couleur du score (rouge → vert) ---------- */
+
+.at-score-colored { color: hsl(var(--at-score-hue), 75%, var(--at-score-lightness, 32%)) !important; }
+/* Fond sombre : thème sombre, ou bandeau affiché sur la couverture en vue cartes */
+.site-theme-dark .at-score-colored,
+.medialist.cards .at-score-colored { --at-score-lightness: 58%; }
+
 /* ---------- Badge de score (sidebar) ---------- */
 
 .at-score-badge {
