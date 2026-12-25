@@ -72,7 +72,7 @@
                 getTarget: AT.sidebar.getReadySidebar,
                 build: async ({ mediaId }) => {
                     const media = await AT.anilistApi.getMedia(mediaId);
-                    return media?.averageScore ? buildBadge(media.averageScore) : null;
+                    return media?.weightedScore ? buildBadge(media.weightedScore) : null;
                 },
                 insert: (element, sidebar) => AT.sidebar.insertOrdered(sidebar, element, AT.sidebar.ORDER.SCORE)
             });

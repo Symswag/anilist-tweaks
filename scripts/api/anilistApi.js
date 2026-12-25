@@ -29,7 +29,7 @@
         type
         episodes
         status
-        averageScore
+        weightedScore
         season
         seasonYear
         genres
