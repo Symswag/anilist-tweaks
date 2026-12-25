@@ -28,11 +28,14 @@
         idMal
         type
         episodes
+        duration
         status
         weightedScore
         season
         seasonYear
         genres
+        studios(isMain: true) { nodes { id name } }
+        tags { name rank isMediaSpoiler isGeneralSpoiler }
         title { userPreferred romaji english native }
         coverImage { large medium }
         externalLinks { url site }

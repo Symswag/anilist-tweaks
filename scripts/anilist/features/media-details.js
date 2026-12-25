@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BLOC "INFORMATIONS & VISIONNAGE" + GENRES (au-dessus des relations)
+   BLOC "INFORMATIONS & VISIONNAGE" + STUDIOS, GENRES ET TAGS (au-dessus des relations)
    ========================================================================== */
 
 (function () {
@@ -14,6 +14,9 @@
         info: 'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
         calendar: 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z',
         episodes: 'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z',
+        duration: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z',
+        studio: 'M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z',
+        tag: 'M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z',
         check: 'M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z',
         cross: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
         rewatch: 'M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z'
@@ -57,6 +60,10 @@
 
     const DEFAULT_GENRE_STYLE = { color: '#9e9e9e', icon: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z' };
 
+    const STUDIO_COLOR = '#ffa726';
+    const TAG_COLOR = '#7e8ce0';
+    const MAX_TAGS = 5;
+
     /** Badge coloré : la couleur de fond est dérivée de --c via color-mix (cf. anilist.css). */
     function badge(color, iconPath, text, tag = 'div', attrs = {}) {
         return el(tag, {
@@ -65,6 +72,26 @@
             attrs,
             html: `${svgIcon(iconPath, 'at-badge-icon')}<span>${escapeHtml(text)}</span>`
         });
+    }
+
+    /** Badge cliquable. */
+    function linkBadge(color, iconPath, text, href, attrs = {}) {
+        const link = badge(color, iconPath, text, 'a', { href, ...attrs });
+        link.classList.add('is-link');
+        return link;
+    }
+
+    /** URL de la recherche AniList filtrée sur un genre ou un tag (même paramètre pour les deux). */
+    function searchUrl(name) {
+        return `/search/anime?genres=${encodeURIComponent(name)}`;
+    }
+
+    /** Durée d'un épisode : "24 min / épisode", ou "1h 55min" pour un film ou un épisode unique. */
+    function formatEpisodeDuration({ duration, episodes }) {
+        const hours = Math.floor(duration / 60);
+        const minutes = duration % 60;
+        const text = hours ? `${hours}h${minutes ? ` ${minutes}min` : ''}` : `${minutes} min`;
+        return episodes === 1 ? text : `${text} / épisode`;
     }
 
     /** Nombre de jours avant la diffusion du dernier épisode (null si inconnu). */
@@ -81,16 +108,6 @@
         const statusTheme = STATUS_THEMES[media.status];
         if (statusTheme) badges.push(badge(statusTheme.color, statusTheme.icon, statusTheme.label));
 
-        const remainingDays = daysUntilLastEpisode(media);
-        if (remainingDays !== null) {
-            badges.push(badge('#ff9800', ICONS.info, `${plural(remainingDays, 'jour')} avant la fin`));
-        }
-
-        const season = formatSeason(media.season, media.seasonYear);
-        if (season) badges.push(badge(SEASON_COLORS[media.season] || '#4caf50', ICONS.calendar, season));
-
-        if (media.episodes) badges.push(badge('#9c27b0', ICONS.episodes, plural(media.episodes, 'Episode')));
-
         // La date de visionnage n'a de sens que si l'historique Supabase est configuré
         if (hasSupabase) {
             if (completionDate) {
@@ -101,6 +118,17 @@
             }
         }
 
+        const remainingDays = daysUntilLastEpisode(media);
+        if (remainingDays !== null) {
+            badges.push(badge('#ff9800', ICONS.info, `${plural(remainingDays, 'jour')} avant la fin`));
+        }
+
+        const season = formatSeason(media.season, media.seasonYear);
+        if (season) badges.push(badge(SEASON_COLORS[media.season] || '#4caf50', ICONS.calendar, season));
+
+        if (media.episodes) badges.push(badge('#9c27b0', ICONS.episodes, plural(media.episodes, 'Episode')));
+        if (media.duration) badges.push(badge('#26a69a', ICONS.duration, formatEpisodeDuration(media)));
+
         const rewatchCount = media.mediaListEntry?.repeat || 0;
         if (rewatchCount > 0) badges.push(badge('#c253d6', ICONS.rewatch, plural(rewatchCount, 'Rewatch')));
 
@@ -110,10 +138,21 @@
     function buildGenreBadges(genres) {
         return genres.map(genre => {
             const { color, icon } = GENRE_STYLES[genre] || DEFAULT_GENRE_STYLE;
-            const link = badge(color, icon, genre, 'a', { href: `/search/anime?genres=${encodeURIComponent(genre)}` });
-            link.classList.add('is-link');
-            return link;
+            return linkBadge(color, icon, genre, searchUrl(genre));
         });
+    }
+
+    function buildStudioBadges(studios) {
+        return studios.map(({ id, name }) => linkBadge(STUDIO_COLOR, ICONS.studio, name, `/studio/${id}`));
+    }
+
+    /** Tags les plus pertinents, sans ceux qu'AniList signale comme spoilers. */
+    function buildTagBadges(tags) {
+        return tags
+            .filter(tag => !tag.isMediaSpoiler && !tag.isGeneralSpoiler)
+            .sort((a, b) => b.rank - a.rank)
+            .slice(0, MAX_TAGS)
+            .map(({ name, rank }) => linkBadge(TAG_COLOR, ICONS.tag, name, searchUrl(name), { title: `Pertinence : ${rank} %` }));
     }
 
     function section(title, badges) {
@@ -177,8 +216,14 @@
                     const wrapper = el('div', { className: 'at-details' },
                         section('Informations & Visionnage', buildInfoBadges(media, completionDate, Boolean(supabase)))
                     );
-                    const genres = media.genres || [];
-                    if (genres.length) wrapper.append(section('Genres', buildGenreBadges(genres)));
+                    const sections = [
+                        ['Studios', buildStudioBadges(media.studios?.nodes || [])],
+                        ['Genres', buildGenreBadges(media.genres || [])],
+                        ['Tags', buildTagBadges(media.tags || [])]
+                    ];
+                    sections.forEach(([title, badges]) => {
+                        if (badges.length) wrapper.append(section(title, badges));
+                    });
                     return wrapper;
                 },
                 insert: placeDetails
