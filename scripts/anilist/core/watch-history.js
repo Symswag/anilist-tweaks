@@ -67,5 +67,12 @@
         return dates;
     }
 
-    AT.watchHistory = { configure, getDates };
+    /** Relit les dates dans Supabase ; un échec est signalé et garde les dates déjà connues. */
+    async function reload() {
+        if (!supabase) return;
+        freshPromise = loadFresh();
+        await freshPromise;
+    }
+
+    AT.watchHistory = { configure, getDates, reload };
 })();

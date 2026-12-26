@@ -139,6 +139,22 @@ span.release-status.custom-list-dot {
 .at-watch-sort .at-load-all.is-loading { opacity: 0.7; }
 .at-watch-sort .at-load-all.is-done { background: rgb(var(--color-green)); }
 
+/* ---------- /animelist : bouton d'actualisation à côté du titre de chaque catégorie ---------- */
+
+.at-list-refresh {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; padding: 0; margin-left: 6px;
+    vertical-align: middle;
+    color: rgb(var(--color-text-lighter));
+    background: none; border: none; border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+.at-list-refresh svg { width: 16px; height: 16px; fill: currentColor; }
+.at-list-refresh:hover { color: rgb(var(--color-blue)); background: rgba(var(--color-blue), 0.12); }
+.at-list-refresh:disabled { cursor: wait; }
+.at-list-refresh.is-loading svg { animation: at-spin 1s linear infinite; }
+
 /* ---------- Cartes : icônes natives "repeat" / "notes" (glassmorphism) ---------- */
 
 .entry-card .hover-icon.repeat,

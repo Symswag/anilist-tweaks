@@ -16,7 +16,7 @@ Extension Chrome (Manifest V3) qui améliore anilist.co, automatise les pop-ups 
 ## Structure
 
 ```
-manifest.json                 Déclare les 4 groupes de content scripts (l'ordre des fichiers compte)
+manifest.json                 Déclare les 5 groupes de content scripts (l'ordre des fichiers compte)
 popup/                        Page de configuration (popup.html / .css / .js)
 styles/anilist.css            Tout le CSS injecté sur anilist.co
 scripts/common/config.js      AT.config : DEFAULTS (source unique des valeurs par défaut), load(), parseListsConfig()
@@ -31,6 +31,7 @@ background.js                 Service worker : calendrier Crunchyroll à la dema
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
 scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
+scripts/anilist/page/         Script exécuté dans la page (« world: MAIN ») : seul accès au store Vue d'AniList, sans AT ni chrome.*, dialogue par événements
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
 scripts/video-sync/           Compte à rebours à 91 % d'un épisode puis synchro Supabase (toutes les frames)
