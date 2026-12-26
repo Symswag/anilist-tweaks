@@ -391,6 +391,11 @@
         return execute(MEDIA, { mediaId: id }, { cacheKey: `media_${id}` });
     }
 
+    /** Oublie les données en cache d'un média : la prochaine demande les relira sur AniList. */
+    function forgetMedia(mediaId) {
+        cache.delete(`media_${Number(mediaId)}`);
+    }
+
     /** Profil de l'utilisateur connecté (nom + options de listes). */
     async function getViewer() {
         return execute(VIEWER, {}, { cacheKey: 'viewer', authRequired: true });
@@ -434,7 +439,7 @@
         const id = Number(mediaId);
         const entry = await execute(SAVE_ENTRY, { mediaId: id, ...payload }, { authRequired: true });
         // Les données en cache de ce média et de la collection ne sont plus à jour
-        cache.delete(`media_${id}`);
+        forgetMedia(id);
         await chrome.storage.local.remove(COLLECTION_KEY).catch(() => {});
         return entry;
     }
@@ -442,6 +447,7 @@
     AT.anilistApi = {
         COLLECTION_KEY,
         getMedia,
+        forgetMedia,
         getViewer,
         getUserId,
         getRecentListActivities,

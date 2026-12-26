@@ -15,6 +15,7 @@
 
     const handlers = [];
     const immediateHandlers = [];
+    const mediaBlockReloaders = [];
     let frameRequested = false;
     let lastPath = null;
     let started = false;
@@ -98,10 +99,13 @@
      * @param {string}   options.id          id DOM du bloc
      * @param {string[]} [options.mediaTypes] types de média acceptés
      * @param {Function} options.getTarget   () => élément d'ancrage (ou null si pas encore prêt)
-     * @param {Function} options.build       async (route) => élément (ou null pour ne rien afficher)
+     * @param {Function} options.build       async (route, previous) => élément (ou null pour ne rien afficher) ;
+     *                                       previous : bloc à remplacer, lors d'une actualisation seulement
      * @param {Function} options.insert      (element, target) => void
+     * @param {Function} [options.canReplace] (element, since) => false pour garder le bloc affiché
+     *                                       lors d'une actualisation lancée à l'instant `since`
      */
-    function registerMediaBlock({ id, mediaTypes = ['anime'], getTarget, build, insert }) {
+    function registerMediaBlock({ id, mediaTypes = ['anime'], getTarget, build, insert, canReplace = () => true }) {
         let pendingPath = null;
         let skippedPath = null; // Page pour laquelle build a renvoyé null ou échoué
 
@@ -139,7 +143,50 @@
                 if (pendingPath === route.path) pendingPath = null;
             }
         });
+
+        /** Reconstruit le bloc affiché ; l'ancien reste en place jusqu'au résultat, et en cas d'échec. */
+        mediaBlockReloaders.push(async () => {
+            const route = getRoute();
+            const previous = document.getElementById(id);
+            if (!previous) {
+                skippedPath = null; // Rien à afficher la dernière fois : le prochain dispatch réessaie
+                return;
+            }
+            if (!route.mediaId || !mediaTypes.includes(route.mediaType)) return;
+            const since = Date.now();
+            if (pendingPath === route.path || !canReplace(previous, since)) return;
+
+            pendingPath = route.path;
+            try {
+                const element = await build(route, previous);
+                if (getRoute().path !== route.path) return;
+
+                // Relu : AniList a pu réafficher la page entre-temps, ou l'utilisateur modifier le bloc
+                const current = document.getElementById(id);
+                if (current && !canReplace(current, since)) return;
+                const target = getTarget();
+                if (!target) return;
+
+                current?.remove();
+                if (!element) {
+                    skippedPath = route.path;
+                    return;
+                }
+                element.id = id;
+                insert(element, target);
+            } catch (err) {
+                AT.notify.error(err, { title: 'Actualisation impossible' });
+            } finally {
+                if (pendingPath === route.path) pendingPath = null;
+            }
+        });
     }
 
-    AT.router = { getRoute, register, registerMediaBlock, refresh, start };
+    /** Relit les données de tous les blocs de la fiche affichée, sans les faire disparaître. */
+    function reloadMediaBlocks() {
+        mediaBlockReloaders.forEach(reload => reload());
+        refresh(); // Construit les blocs qui n'étaient pas affichés
+    }
+
+    AT.router = { getRoute, register, registerMediaBlock, reloadMediaBlocks, refresh, start };
 })();

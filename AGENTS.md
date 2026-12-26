@@ -29,8 +29,8 @@ scripts/api/supabaseManagement.js AT.supabaseManagement : connexion OAuth Supaba
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
 background.js                 Service worker : calendrier Crunchyroll à la demande (CORS) et flux OAuth Supabase (survit à la fermeture du popup)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
-scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
-scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co
+scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique, blocs des fiches et leur actualisation), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
+scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co ; media-refresh.js relit les blocs d'une fiche anime après plus d'une minute d'absence et doit rester déclaré avant les autres
 scripts/anilist/page/         Script exécuté dans la page (« world: MAIN ») : seul accès au store Vue d'AniList, sans AT ni chrome.*, dialogue par événements
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
 scripts/malsync/              Clic automatique sur les pop-ups MAL-Sync (toutes les pages)
@@ -51,7 +51,7 @@ scripts/video-sync/           Compte à rebours à 91 % d'un épisode puis synch
            name: '<nom>',
            init(config) {
                // Bloc lié à une fiche anime/manga : supprimé et reconstruit à chaque changement de page
-               AT.router.registerMediaBlock({ id, mediaTypes, getTarget, build, insert });
+               AT.router.registerMediaBlock({ id, mediaTypes, getTarget, build, insert, canReplace });
                // Ou, pour un comportement libre : AT.router.register((route, changed) => { … });
            }
        });

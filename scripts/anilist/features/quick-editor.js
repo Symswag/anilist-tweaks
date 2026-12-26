@@ -84,7 +84,8 @@
         AT.notify.show(toast, SAVED_DISPLAY_MS);
     }
 
-    function buildEditor(media, viewer, isExpandedByDefault) {
+    /** `forceExpanded` : état à reprendre lors d'une actualisation (sinon choisi selon la liste). */
+    function buildEditor(media, viewer, isExpandedByDefault, forceExpanded = null) {
         const entry = media.mediaListEntry;
         let currentEntry = entry ? { ...entry } : null;
         const total = media.episodes || null; // null = nombre d'épisodes inconnu
@@ -94,7 +95,7 @@
         const customLists = getOrderedCustomLists(viewer);
 
         // Ouvert d'office si l'anime n'est pas encore dans la liste
-        let isExpanded = isExpandedByDefault || !entry?.status;
+        let isExpanded = forceExpanded ?? (isExpandedByDefault || !entry?.status);
 
         const options = (items, selected) => items
             .map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`)
@@ -152,6 +153,15 @@
         const plusBtn = box.querySelector('.qe-prog-plus');
         const saveBtn = box.querySelector('.qe-save-btn');
 
+        // Saisie non sauvegardée ou plus récente que les données relues : une actualisation ne doit pas l'effacer
+        function markEdited() {
+            box.dataset.editedAt = Date.now();
+            box.dataset.unsaved = 'true';
+        }
+        box.addEventListener('input', markEdited);
+        box.addEventListener('change', markEdited);
+        [minusBtn, plusBtn].forEach(button => button.addEventListener('click', markEdited));
+
         const getProgress = () => Math.max(0, parseInt(progressInput.value, 10) || 0);
 
         function setProgress(value) {
@@ -190,6 +200,8 @@
                 customLists: Array.from(box.querySelectorAll('.qe-custom-list-cb:checked'), cb => cb.dataset.listName)
             };
 
+            markEdited();
+            const { editedAt } = box.dataset;
             saveBtn.disabled = true;
             saveBtn.textContent = '...';
             try {
@@ -197,6 +209,9 @@
                 if (!updated) throw AT.utils.userError('AniList a renvoyé une réponse vide.');
 
                 currentEntry = { ...currentEntry, ...updated };
+                // Champs modifiés pendant l'envoi : ils restent à sauvegarder
+                if (box.dataset.editedAt === editedAt) delete box.dataset.unsaved;
+                box.dataset.editedAt = Date.now();
                 updateNativeStatusButton(updated.status);
                 showSavedToast(media, updated);
             } catch (err) {
@@ -219,7 +234,7 @@
             AT.router.registerMediaBlock({
                 id: 'custom-quick-editor',
                 getTarget: AT.sidebar.getSidebar,
-                build: async ({ mediaId }) => {
+                build: async ({ mediaId }, previous) => {
                     const [media, viewer] = await Promise.all([
                         AT.anilistApi.getMedia(mediaId),
                         AT.anilistApi.getViewer().catch(err => {
@@ -227,8 +242,12 @@
                             return null;
                         })
                     ]);
-                    return media ? buildEditor(media, viewer, config.isExpandedByDefault) : null;
+                    if (!media) return null;
+                    const forceExpanded = previous ? previous.classList.contains('is-expanded') : null;
+                    return buildEditor(media, viewer, config.isExpandedByDefault, forceExpanded);
                 },
+                canReplace: (editor, since) =>
+                    !editor.dataset.unsaved && Number(editor.dataset.editedAt || 0) < since,
                 insert: (element, sidebar) => sidebar.prepend(element)
             });
         }

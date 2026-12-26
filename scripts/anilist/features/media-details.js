@@ -201,11 +201,12 @@
             AT.router.registerMediaBlock({
                 id: DETAILS_ID,
                 getTarget: getRelationsBlock,
-                build: async ({ mediaId }) => {
+                build: async ({ mediaId }, previous) => {
                     const [media, completionDate] = await Promise.all([
                         AT.anilistApi.getMedia(mediaId),
                         supabase
                             ? supabase.getCompletionDate(mediaId).catch(err => {
+                                if (previous) throw err; // Actualisation : l'ancien bloc, avec sa date, reste affiché
                                 AT.notify.error(err, { title: 'Dates de visionnage indisponibles' });
                                 return null;
                             })
