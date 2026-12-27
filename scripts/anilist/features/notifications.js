@@ -11,6 +11,9 @@
       - VERT : l'anime est complètement sorti
       Chaque anime affiche l'état de sa VF par plateforme (Crunchyroll, ADN,
       Netflix) : complète, à jour, en cours (8/12) ou absente.
+   Un bouton propose de changer l'anime de listes quand une règle de transfert
+   (transferRules) est remplie : anime complètement sorti, ou VF complète.
+   Les anime des listes à quitter sont donc aussi surveillés.
    Une notification lue ou masquée le reste tant qu'elle ne change pas d'état
    (nouveau palier du compte à rebours, VF devenue complète, nouvel épisode).
    ========================================================================== */
@@ -50,6 +53,7 @@
     ];
 
     const ICONS = {
+        transfer: 'M14 10H2v2h12v-2zm0-4H2v2h12V6zM2 16h8v-2H2v2zm19.5-4.5L23 13l-6.99 7-4.51-4.5L13 14l3.01 3 5.49-5.5z',
         bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
         close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
         refresh: 'M17.65 6.35A7.958 7.958 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
@@ -136,15 +140,16 @@
             : null;
     }
 
-    function airingNotifications(list, caches) {
+    function airingNotifications(medias, caches) {
         const notifs = [];
-        list.entries.forEach(({ media }) => {
+        medias.forEach(media => {
             const result = computeAiringNotification(media);
             if (!result) return;
 
             const vf = AT.vfStatus.forMedia(media, caches);
             notifs.push({
                 key: String(media.id),
+                mediaId: media.id,
                 // Change à chaque palier du compte à rebours, et quand la VF devient complète
                 sig: `${result.type}${vf.best?.state === 'complete' ? '|vf' : ''}`,
                 href: `/anime/${media.id}`,
@@ -237,6 +242,7 @@
             notifs.push({
                 // La clé change à chaque nouvel épisode : lu / masqué ne vaut que pour celui-ci
                 key: `vf:${entry.media.id}:${latest.id}`,
+                mediaId: entry.media.id,
                 sig: 'vf',
                 section: 'vf',
                 type: 'vf',
@@ -268,6 +274,7 @@
 
             notifs.push({
                 key: `vf:adn:${entry.media.id}:${latest.id}`,
+                mediaId: entry.media.id,
                 sig: 'vf',
                 section: 'vf',
                 type: 'vf',
@@ -281,6 +288,33 @@
         });
         return notifs;
     }
+
+    /* ---------- Calcul : transferts entre listes ---------- */
+
+    /**
+     * Anime concernés par les règles de transfert :
+     * - ready : mediaId -> règle applicable maintenant
+     * - medias : les anime correspondants
+     * - awaitingVf : anime terminés dont une règle dépend de la VF (à vérifier)
+     */
+    function computeTransfers(lists, rules, caches) {
+        const ready = new Map();
+        const medias = [];
+        const awaitingVf = [];
+        const sources = new Set(rules.flatMap(rule => rule.from));
+        AT.listTransfer.indexMedia(lists, sources).forEach(({ media, listNames }) => {
+            if (media.status !== 'FINISHED') return;
+            if (AT.listTransfer.candidateRules(rules, listNames).some(rule => rule.trigger === 'vf')) awaitingVf.push(media);
+
+            const rule = AT.listTransfer.findRule(rules, listNames, media, AT.vfStatus.forMedia(media, caches));
+            if (!rule) return;
+            ready.set(media.id, rule);
+            medias.push(media);
+        });
+        return { ready, medias, awaitingVf };
+    }
+
+    const uniqueMedias = medias => [...new Map(medias.map(media => [media.id, media])).values()];
 
     /* ---------- Données Crunchyroll / VF ---------- */
 
@@ -318,6 +352,8 @@
         refreshBtn: null,
         refreshing: false,
         onRefresh: null, // Actualisation manuelle, définie à l'initialisation
+        onTransfer: null, // (notif) => transfert entre listes, définie à l'initialisation
+        transferring: new Set(), // mediaId des transferts en cours
         lastUnread: 0
     };
 
@@ -391,6 +427,8 @@
 
         // Fermeture au clic / toucher en dehors ou avec Échap
         document.addEventListener('pointerdown', event => {
+            // Le pop-up d'un transfert (« Annuler ») n'est pas « en dehors »
+            if (event.target.closest?.('#at-toasts')) return;
             if (isOpen() && !center.root.contains(event.target)) closePanel();
         });
         document.addEventListener('keydown', event => {
@@ -453,6 +491,47 @@
         return el('span', { className: `at-nc-chip is-${chip.state}`, dataset: { platform: chip.platform }, text: chip.text });
     }
 
+    /** Bouton de transfert : les listes concernées sont détaillées dans l'infobulle. */
+    function buildTransferButton(notif) {
+        const { from, to } = notif.transfer;
+        const busy = center.transferring.has(notif.mediaId);
+        const button = el('button', {
+            className: `at-nc-transfer${busy ? ' is-busy' : ''}`,
+            html: `${busy ? '<span class="at-nc-spinner"></span>' : svgIcon(ICONS.transfer)}<span>Ranger</span>`,
+            attrs: { type: 'button', title: [`Quitte : ${from.join(', ')}`, to.length && `Rejoint : ${to.join(', ')}`].filter(Boolean).join('\n') },
+            on: { click: () => center.onTransfer?.(notif) }
+        });
+        button.disabled = busy;
+        return button;
+    }
+
+    /** Confirme un transfert (ou son annulation, sans `onUndo`). */
+    function showTransferToast(notif, { removed, added }, onUndo) {
+        const message = [
+            removed.length && `Retiré de ${removed.join(', ')}`,
+            added.length && `Ajouté à ${added.join(', ')}`
+        ].filter(Boolean).join(' · ') || 'Aucun changement : ses listes étaient déjà à jour.';
+        const toast = el('div', { className: 'at-toast at-transfer-toast' },
+            el('div', { className: 'at-toast-body' },
+                el('div', { className: 'at-toast-title', text: notif.title }),
+                el('div', { className: 'at-toast-message', text: message }),
+                onUndo && (removed.length || added.length) ? el('button', {
+                    className: 'at-transfer-undo',
+                    text: 'Annuler',
+                    attrs: { type: 'button' },
+                    on: { click: () => { toast.remove(); onUndo(); } }
+                }) : null
+            ),
+            el('button', {
+                className: 'at-toast-close',
+                text: '×',
+                attrs: { type: 'button', 'aria-label': 'Fermer' },
+                on: { click: () => toast.remove() }
+            })
+        );
+        AT.notify.show(toast);
+    }
+
     function buildItem(notif, state) {
         const unread = !center.showHidden && !isRead(state, notif);
         const attrs = { href: notif.href };
@@ -489,7 +568,7 @@
         return el('div', {
             className: `at-nc-item type-${notif.type}${unread ? ' is-unread' : ''}`,
             dataset: { key: notif.key }
-        }, link, action);
+        }, link, notif.transfer ? buildTransferButton(notif) : null, action);
     }
 
     function sortSection(items, state) {
@@ -564,7 +643,9 @@
         name: 'notifications',
         init(config) {
             const watchVf = Boolean(config.crVfList);
-            if (!config.notifList && !watchVf) return;
+            // Changer une liste nécessite d'être connecté
+            const rules = config.anilistToken ? config.transferRules : [];
+            if (!config.notifList && !watchVf && !rules.length) return;
 
             localStorage.removeItem(LEGACY_KEY);
 
@@ -601,12 +682,20 @@
                     const validKeys = new Set();
 
                     const airingList = config.notifList && collection.lists.find(l => l.name === config.notifList);
-                    if (airingList) {
-                        const airing = airingNotifications(airingList, caches);
+                    const transfers = computeTransfers(collection.lists, rules, caches);
+                    const airingMedias = uniqueMedias([
+                        ...(airingList ? airingList.entries.map(entry => entry.media) : []),
+                        ...transfers.medias
+                    ]);
+                    if (airingMedias.length || transfers.awaitingVf.length) {
+                        const airing = airingNotifications(airingMedias, caches);
                         notifs.push(...airing);
-                        // État de la VF (toutes plateformes) des anime affichés
+                        // État de la VF (toutes plateformes) des anime affichés, ou qui l'attendent pour changer de liste
                         const shown = new Set(airing.map(notif => notif.key));
-                        AT.vfStatus.request(airingList.entries.map(e => e.media).filter(m => shown.has(String(m.id))), caches);
+                        AT.vfStatus.request(uniqueMedias([
+                            ...airingMedias.filter(media => shown.has(String(media.id))),
+                            ...transfers.awaitingVf
+                        ]), caches);
                     }
 
                     const vfList = watchVf && collection.lists.find(l => l.name === config.crVfList);
@@ -630,7 +719,10 @@
                         );
                     }
 
-                    notifs.forEach(notif => validKeys.add(notif.key));
+                    notifs.forEach(notif => {
+                        validKeys.add(notif.key);
+                        notif.transfer = transfers.ready.get(notif.mediaId) || null;
+                    });
                     pruneState(validKeys);
                     center.notifs = notifs;
                     render();
@@ -666,9 +758,14 @@
                         .filter(keep)
                         .map(entry => entry.media);
                     const shown = new Set(center.notifs.map(notif => notif.key));
+                    const { medias, awaitingVf } = computeTransfers(collection?.lists || [], rules, caches);
                     // Les résultats arrivent via chrome.storage.onChanged
                     await Promise.all([
-                        AT.vfStatus.request(mediasOf(config.notifList, entry => shown.has(String(entry.media.id))), caches, { force: true }),
+                        AT.vfStatus.request(uniqueMedias([
+                            ...mediasOf(config.notifList, entry => shown.has(String(entry.media.id))),
+                            ...medias,
+                            ...awaitingVf
+                        ]), caches, { force: true }),
                         AT.vfStatus.request(
                             mediasOf(config.crVfList, entry => ADN_WATCH_STATUSES.has(entry.status)),
                             caches,
@@ -682,6 +779,45 @@
                 }
             }
             center.onRefresh = forceRefresh;
+
+            /** Exécute un changement de listes, puis met à jour tout ce qui les affiche. */
+            async function runTransfer(notif, action, title) {
+                const { mediaId } = notif;
+                if (center.transferring.has(mediaId)) return null;
+                center.transferring.add(mediaId);
+                render();
+                let result = null;
+                try {
+                    result = await action();
+                    // Page de liste ouverte : relue par list-refresh.js
+                    document.dispatchEvent(new CustomEvent('at:list-changed', { detail: 'quick' }));
+                    // Éditeur rapide : même avec une saisie en cours, il doit cocher les nouvelles listes
+                    document.dispatchEvent(new CustomEvent('at:lists-moved', { detail: { mediaId, ...result } }));
+                    const route = AT.router.getRoute();
+                    if (route.mediaType === 'anime') {
+                        AT.anilistApi.forgetMedia(route.mediaId);
+                        AT.router.reloadMediaBlocks();
+                    } else {
+                        AT.router.refresh();
+                    }
+                } catch (err) {
+                    AT.notify.error(err, { title, userAction: true });
+                } finally {
+                    center.transferring.delete(mediaId);
+                    render();
+                }
+                if (result) await refresh();
+                return result;
+            }
+
+            center.onTransfer = async notif => {
+                const done = await runTransfer(notif, () => AT.listTransfer.apply(notif.mediaId, notif.transfer), 'Transfert impossible');
+                if (!done) return;
+                showTransferToast(notif, done, async () => {
+                    const undone = await runTransfer(notif, () => AT.listTransfer.undo(notif.mediaId, done), 'Annulation impossible');
+                    if (undone) showTransferToast(notif, undone);
+                });
+            };
 
             // Lu / masqué depuis un autre onglet
             window.addEventListener('storage', event => {

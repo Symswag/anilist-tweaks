@@ -231,6 +231,17 @@
         init(config) {
             if (!config.anilistToken) return;
 
+            // Transfert fait depuis les notifications : un éditeur gardé à cause d'une saisie non
+            // sauvegardée remettrait sinon l'anime dans ses anciennes listes
+            document.addEventListener('at:lists-moved', ({ detail: { mediaId, removed, added } }) => {
+                if (AT.router.getRoute().mediaId !== mediaId) return;
+                document.querySelectorAll('#custom-quick-editor .qe-custom-list-cb').forEach(checkbox => {
+                    const { listName } = checkbox.dataset;
+                    if (removed.includes(listName)) checkbox.checked = false;
+                    if (added.includes(listName)) checkbox.checked = true;
+                });
+            });
+
             AT.router.registerMediaBlock({
                 id: 'custom-quick-editor',
                 getTarget: AT.sidebar.getSidebar,

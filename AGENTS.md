@@ -19,7 +19,7 @@ Extension Chrome (Manifest V3) qui améliore anilist.co, automatise les pop-ups 
 manifest.json                 Déclare les 5 groupes de content scripts (l'ordre des fichiers compte)
 popup/                        Page de configuration (popup.html / .css / .js)
 styles/anilist.css            Tout le CSS injecté sur anilist.co
-scripts/common/config.js      AT.config : DEFAULTS (source unique des valeurs par défaut), load(), parseListsConfig()
+scripts/common/config.js      AT.config : DEFAULTS (source unique des valeurs par défaut), TRANSFER_TRIGGERS, load(), parseListsConfig(), parseTransferRules()
 scripts/common/utils.js       AT.utils : el, svgIcon, escapeHtml, injectStyle, debounce, daysSince, formatDuration…
 scripts/common/network.js     AT.network : cause réelle d'un échec réseau (429, panne, hors ligne…) via un essai du service worker, messages par code HTTP, délais avant renvoi automatique (retryDelay) et annonce de l'attente (onWait)
 scripts/api/anilistApi.js     AT.anilistApi : client GraphQL AniList (opérations simultanées regroupées en une requête, cache de promesses, token optionnel/obligatoire)
@@ -29,7 +29,7 @@ scripts/api/supabaseManagement.js AT.supabaseManagement : connexion OAuth Supaba
 scripts/api/crunchyrollApi.js AT.crunchyrollApi : épisodes VF du calendrier Crunchyroll, cache dans chrome.storage.local
 background.js                 Service worker : calendrier Crunchyroll à la demande (CORS) et flux OAuth Supabase (survit à la fermeture du popup)
 scripts/crunchyroll/          Rafraîchit le même cache depuis crunchyroll.com (secours si Cloudflare bloque le service worker)
-scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique, blocs des fiches et leur actualisation), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), watch-history.js (dates Supabase)
+scripts/anilist/core/         notify.js (pop-ups, surtout d'erreur), router.js (MutationObserver unique, blocs des fiches et leur actualisation), sidebar.js (insertion ordonnée), collection.js (cache de la liste, partagé entre onglets), list-transfer.js (règles de transfert entre listes personnalisées), watch-history.js (dates Supabase)
 scripts/anilist/features/     Un fichier par fonctionnalité visible sur anilist.co ; media-refresh.js relit les blocs d'une fiche anime après plus d'une minute d'absence et doit rester déclaré avant les autres
 scripts/anilist/page/         Script exécuté dans la page (« world: MAIN ») : seul accès au store Vue d'AniList, sans AT ni chrome.*, dialogue par événements
 scripts/anilist/main.js       Point d'entrée : charge la config puis initialise les features et le routeur
@@ -65,7 +65,7 @@ Les handlers du routeur sont appelés à chaque mutation du DOM (avec debounce) 
 
 ## Configuration
 
-Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js`, `network.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` est stocké en JSON sérialisé, pour rester compatible avec les anciennes versions.
+Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js`, `network.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` et `transferRules` sont stockés en JSON sérialisé, le premier pour rester compatible avec les anciennes versions.
 
 ## Vérifier un changement
 

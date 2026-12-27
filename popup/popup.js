@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const { DEFAULTS, MALSYNC_KEYS, parseListsConfig, parseRemoveLists } = AT.config;
+    const { DEFAULTS, MALSYNC_KEYS, TRANSFER_TRIGGERS, parseListsConfig, parseRemoveLists, parseTransferRules } = AT.config;
     const ANILIST_CLIENT_ID = '53105';
     const DEFAULT_LIST_COLOR = '#00ffff';
     const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -15,6 +15,8 @@
 
     // Noms de listes AniList connus (vide tant que l'utilisateur n'est pas connecté)
     let availableLists = [];
+    // Parmi elles, les listes personnalisées : les seules où l'on peut ajouter ou retirer un anime
+    let availableCustomLists = [];
 
     /* ---------------------------------------------------------------------
        Navigation entre les vues
@@ -183,6 +185,7 @@
         document.querySelectorAll('#listsContainer .config-list-name, #removeListsContainer .config-list-name')
             .forEach(select => fillSelect(select, select.value));
         syncRemoveListOptions();
+        renderTransferRules();
     }
 
     $('addList').addEventListener('click', () => {
@@ -244,6 +247,98 @@
     });
 
     /* ---------------------------------------------------------------------
+       Règles de transfert entre listes personnalisées
+       --------------------------------------------------------------------- */
+
+    // Règles en cours d'édition : [{ trigger, from: [], to: [] }], éventuellement incomplètes
+    let transferRules = [];
+
+    /** Un côté d'une règle (« from » ou « to ») : listes choisies et menu pour en ajouter. */
+    function createRuleSide(rule, side, title, emptyLabel) {
+        const heading = document.createElement('div');
+        heading.className = 'rule-side-title';
+        heading.textContent = title;
+
+        const chips = document.createElement('div');
+        chips.className = 'rule-chips';
+        chips.append(...rule[side].map(name => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'rule-chip';
+            chip.textContent = `${name} ×`;
+            chip.title = 'Retirer';
+            chip.addEventListener('click', () => {
+                rule[side] = rule[side].filter(item => item !== name);
+                renderTransferRules();
+            });
+            return chip;
+        }));
+
+        const select = document.createElement('select');
+        select.className = 'rule-add';
+        select.setAttribute('aria-label', title);
+        const free = availableCustomLists.filter(name => !rule.from.includes(name) && !rule.to.includes(name));
+        select.add(new Option(availableCustomLists.length ? (rule[side].length ? '➕ Ajouter une liste…' : emptyLabel) : '-- Connecte-toi pour charger les listes --', ''));
+        free.forEach(name => select.add(new Option(name, name)));
+        select.disabled = !free.length;
+        select.addEventListener('change', () => {
+            rule[side] = [...rule[side], select.value];
+            renderTransferRules();
+        });
+
+        return [heading, chips, select];
+    }
+
+    function createRuleCard(rule) {
+        const card = document.createElement('div');
+        card.className = 'rule-card';
+
+        const trigger = document.createElement('select');
+        trigger.className = 'config-list-name';
+        trigger.setAttribute('aria-label', 'Condition');
+        Object.entries(TRANSFER_TRIGGERS).forEach(([value, label]) => trigger.add(new Option(`Quand : ${label}`, value)));
+        trigger.value = rule.trigger;
+        trigger.addEventListener('change', () => { rule.trigger = trigger.value; });
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'config-list-delete';
+        deleteBtn.textContent = '❌';
+        deleteBtn.title = 'Supprimer';
+        deleteBtn.addEventListener('click', () => {
+            transferRules = transferRules.filter(item => item !== rule);
+            renderTransferRules();
+            saveAnilistOptions();
+        });
+
+        const head = document.createElement('div');
+        head.className = 'config-list-row';
+        head.append(trigger, deleteBtn);
+        card.append(
+            head,
+            ...createRuleSide(rule, 'from', 'Listes à quitter', '➕ Choisir une liste…'),
+            ...createRuleSide(rule, 'to', 'Listes à rejoindre', '➕ Aucune (retrait simple)…')
+        );
+        return card;
+    }
+
+    function renderTransferRules() {
+        $('transferRulesContainer').replaceChildren(...transferRules.map(createRuleCard));
+    }
+
+    /** Signale les règles sans liste à quitter, qui ne sont pas enregistrées. Renvoie leur nombre. */
+    function markIncompleteRules() {
+        const cards = $('transferRulesContainer').children;
+        transferRules.forEach((rule, index) => cards[index].classList.toggle('is-invalid', !rule.from.length));
+        return transferRules.filter(rule => !rule.from.length).length;
+    }
+
+    $('addTransferRule').addEventListener('click', () => {
+        transferRules.push({ trigger: 'finished', from: [], to: [] });
+        renderTransferRules();
+    });
+
+    /* ---------------------------------------------------------------------
        Sauvegarde de la vue AniList
        --------------------------------------------------------------------- */
 
@@ -260,10 +355,12 @@
                 tableName: $('tableName').value.trim() || DEFAULTS.tableName,
                 spinnerDuration: clampNumber($('spinnerDuration'), DEFAULTS.spinnerDuration),
                 isExpandedByDefault: $('isExpandedByDefault').checked,
-                listsConfig: JSON.stringify(readListRows())
+                listsConfig: JSON.stringify(readListRows()),
+                transferRules: JSON.stringify(parseTransferRules(transferRules))
             });
             renderSupabaseStatus();
-            showStatus('Configuration sauvegardée !');
+            if (markIncompleteRules()) showStatus('Sauvegardé, sauf la règle de transfert sans liste à quitter.', true);
+            else showStatus('Configuration sauvegardée !');
         } catch (err) {
             showStatus(`Erreur : ${err.message}`, true);
         }
@@ -299,6 +396,7 @@
             if (!viewer) return 'Compte AniList introuvable.';
 
             const animeOptions = viewer.mediaListOptions?.animeList || {};
+            availableCustomLists = animeOptions.customLists || [];
             availableLists = Array.from(new Set([...(animeOptions.sectionOrder || []), ...(animeOptions.customLists || [])]));
 
             $('anilistUsername').value = viewer.name;
@@ -337,6 +435,7 @@
         await chrome.storage.sync.set({ anilistToken: '', anilistUsername: '' });
         AT.anilistApi.clearCache();
         availableLists = [];
+        availableCustomLists = [];
         $('anilistUsername').value = '';
         setConnectedUI(false);
         refreshListSelects();
@@ -505,6 +604,8 @@
         fillSelect($('crVfList'), items.crVfList, { allowEmpty: true });
         renderRemoveListRows(parseRemoveLists(items.removeList));
         renderListRows(parseListsConfig(items.listsConfig));
+        transferRules = parseTransferRules(items.transferRules);
+        renderTransferRules();
 
         // Vue MalSync
         MALSYNC_KEYS.forEach(key => {

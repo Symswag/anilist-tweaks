@@ -17,6 +17,11 @@
         crVfList: '', // Liste surveillée pour les sorties VF Crunchyroll / ADN ('' = désactivé)
         removeList: Object.freeze(['Close At Hand']), // Listes retirées après synchro (ancien format : une seule chaîne)
         listsConfig: '[{"name": "VF Supremacy", "color": "#00ffff"}]', // JSON sérialisé (compatibilité)
+        // Transferts proposés dans les notifications, JSON sérialisé : [{ trigger, from: [listes], to: [listes] }]
+        transferRules: JSON.stringify([
+            { trigger: 'vf', from: ['Not Yet', 'Waiting VF'], to: ['Newbie', 'VF Supremacy'] },
+            { trigger: 'finished', from: ['Not Yet'], to: ['Newbie'] }
+        ]),
         isExpandedByDefault: false,
 
         // --- Supabase / Sync vidéo ---
@@ -37,6 +42,12 @@
 
     const MALSYNC_KEYS = Object.freeze(['start', 'finish', 'rewatch_start', 'rewatch_finish', 'delay', 'score']);
 
+    // Déclencheurs des règles de transfert (conditions dans scripts/anilist/core/list-transfer.js)
+    const TRANSFER_TRIGGERS = Object.freeze({
+        finished: 'Diffusion terminée',
+        vf: 'VF complète'
+    });
+
     /** Parse la configuration des listes colorées sans jamais lever d'exception. */
     function parseListsConfig(raw) {
         try {
@@ -54,8 +65,29 @@
     }
 
     /**
+     * Parse les règles de transfert sans jamais lever d'exception. Une règle sans liste à quitter
+     * est ignorée ; sans liste à rejoindre, elle retire seulement l'anime.
+     */
+    function parseTransferRules(raw) {
+        let parsed;
+        try {
+            parsed = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
+        } catch {
+            return []; // Valeur illisible : traitée comme une configuration vide
+        }
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter(rule => rule && Object.hasOwn(TRANSFER_TRIGGERS, rule.trigger))
+            .map(rule => {
+                const from = parseRemoveLists(rule.from);
+                return { trigger: rule.trigger, from, to: parseRemoveLists(rule.to).filter(name => !from.includes(name)) };
+            })
+            .filter(rule => rule.from.length);
+    }
+
+    /**
      * Charge la configuration complète, normalisée.
-     * `listsConfig` et `removeList` sont renvoyés sous forme de tableaux et `hasSupabase` indique
+     * `listsConfig`, `removeList` et `transferRules` sont renvoyés sous forme de tableaux et `hasSupabase` indique
      * si les fonctionnalités dépendant de Supabase peuvent être activées.
      */
     async function load() {
@@ -64,10 +96,11 @@
             ...items,
             listsConfig: parseListsConfig(items.listsConfig),
             removeList: parseRemoveLists(items.removeList),
+            transferRules: parseTransferRules(items.transferRules),
             spinnerDuration: Number(items.spinnerDuration) || DEFAULTS.spinnerDuration,
             hasSupabase: Boolean(items.supabaseUrl && items.supabaseKey)
         };
     }
 
-    AT.config = { DEFAULTS, MALSYNC_KEYS, load, parseListsConfig, parseRemoveLists };
+    AT.config = { DEFAULTS, MALSYNC_KEYS, TRANSFER_TRIGGERS, load, parseListsConfig, parseRemoveLists, parseTransferRules };
 })();

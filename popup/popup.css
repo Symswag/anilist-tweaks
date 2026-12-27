@@ -159,6 +159,16 @@ hr { border: 0; border-top: 1px solid rgba(255,255,255,0.05); margin: 12px 0; }
 .config-list-row input.config-list-hex { width: 72px; margin-top: 0; padding: 4px 6px; font-size: 12px; }
 .config-list-hex.is-invalid { border-color: #e13333; }
 
+/* Règles de transfert entre listes */
+.config-hint { margin: 4px 0 8px; font-size: 0.8rem; line-height: 1.4; }
+.rule-card { margin-bottom: 8px; padding: 8px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
+.rule-card.is-invalid { border-color: #e13333; }
+.rule-card .config-list-row { margin-bottom: 4px; }
+.rule-side-title { margin-top: 8px; font-size: 0.8rem; font-weight: bold; color: #fff; }
+.rule-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.rule-chip { max-width: 100%; padding: 3px 8px; border: none; border-radius: 10px; background: rgba(61, 180, 242, 0.2); color: #fff; font-size: 0.8rem; overflow-wrap: anywhere; cursor: pointer; }
+.rule-chip:hover { background: rgba(225, 51, 51, 0.4); }
+
 #anilistStatus.is-connected, #supabaseStatus.is-connected { color: #3ecf8e; }
 #supabaseStatus.is-error { color: #e13333; }
 
