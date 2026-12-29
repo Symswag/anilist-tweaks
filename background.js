@@ -7,12 +7,26 @@
    ========================================================================== */
 
 importScripts(
+    'scripts/common/config.js',
     'scripts/common/network.js',
     'scripts/api/crunchyrollApi.js',
     'scripts/api/adnApi.js',
     'scripts/api/netflixApi.js',
     'scripts/api/supabaseManagement.js'
 );
+
+/**
+ * La 7.15.1 ajoute une règle de transfert par défaut (« Waiting VF » seule). Le popup enregistre
+ * toutes ses options à la fois : celles de la 7.15.0, si elles n'ont pas été modifiées, la masqueraient.
+ */
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+    if (reason !== 'update' || previousVersion !== '7.15.0') return;
+    const { transferRules: defaults } = globalThis.AT.config.DEFAULTS;
+    const { transferRules: saved } = await chrome.storage.sync.get('transferRules');
+    if (saved === JSON.stringify(JSON.parse(defaults).slice(0, 2))) {
+        await chrome.storage.sync.set({ transferRules: defaults });
+    }
+});
 
 /**
  * État de la VF d'une liste d'anime :

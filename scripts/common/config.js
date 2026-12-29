@@ -20,7 +20,8 @@
         // Transferts proposés dans les notifications, JSON sérialisé : [{ trigger, from: [listes], to: [listes] }]
         transferRules: JSON.stringify([
             { trigger: 'vf', from: ['Not Yet', 'Waiting VF'], to: ['Newbie', 'VF Supremacy'] },
-            { trigger: 'finished', from: ['Not Yet'], to: ['Newbie'] }
+            { trigger: 'finished', from: ['Not Yet'], to: ['Newbie'] },
+            { trigger: 'vf', from: ['Waiting VF'], to: ['Newbie', 'VF Supremacy'] }
         ]),
         isExpandedByDefault: false,
 
