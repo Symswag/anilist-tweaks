@@ -2,128 +2,190 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Configuration AniList & MalSync</title>
+    <title>AniList Tweaks</title>
     <link rel="stylesheet" href="popup.css">
 </head>
 <body>
 
-    <!-- MENU PRINCIPAL -->
-    <div id="view-main" class="menu-view active">
-        <h1>⚙️ Extension Hub</h1>
-        <button id="btn-go-anilist" class="nav-btn">AniList Tweaks</button>
-        <button id="btn-go-malsync" class="nav-btn">MalSync Auto</button>
+    <header class="topbar">
+        <span class="logo" aria-hidden="true"></span>
+        <h1>AniList Tweaks</h1>
+        <span id="version" class="version"></span>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Réglages">
+        <button type="button" role="tab" id="tab-lists" aria-controls="panel-lists">Listes</button>
+        <button type="button" role="tab" id="tab-notifs" aria-controls="panel-notifs">Notifications</button>
+        <button type="button" role="tab" id="tab-watch" aria-controls="panel-watch">Lecture</button>
+        <button type="button" role="tab" id="tab-accounts" aria-controls="panel-accounts">Comptes</button>
     </div>
 
-    <!-- MENU ANILIST -->
-    <div id="view-anilist" class="menu-view">
-        <button class="back-btn" data-target="view-main">← Retour</button>
-        <h3>AniList Tweaks</h3>
-        
-        <div class="al-block-auth">
-            <label id="anilistAuthLabel" class="al-block-title">Compte AniList</label>
-            <button type="button" id="anilistAuthBtn" class="auth-btn">Se connecter à AniList</button>
-            <span id="anilistStatus">Non connecté</span>
-        </div>
-        
-        <label for="anilistUsername">Pseudo AniList</label>
-        <input type="text" id="anilistUsername" placeholder="Ton pseudo AniList">
-        
-        <label for="notifList">Liste Notifications</label>
-        <select id="notifList">
-            <option value="">-- Connecte-toi pour charger les listes --</option>
-        </select>
-
-        <label for="crVfList">Liste Sorties VF (Crunchyroll, ADN)</label>
-        <select id="crVfList">
-            <option value="">-- Connecte-toi pour charger les listes --</option>
-        </select>
-
-        <label>Listes à retirer automatiquement</label>
-        <div id="removeListsContainer"></div>
-        <button type="button" id="addRemoveList" class="add-btn">➕ Ajouter une liste</button>
-
-        <label>Transferts entre listes</label>
-        <p class="config-hint">Quand un anime est dans toutes les listes à quitter et que la condition est remplie, un bouton apparaît dans les notifications.</p>
-        <div id="transferRulesContainer"></div>
-        <button type="button" id="addTransferRule" class="add-btn">➕ Ajouter une règle</button>
-
-        <div class="al-block-auth sb-block">
-            <label class="al-block-title">Historique Supabase</label>
-            <button type="button" id="supabaseAuthBtn" class="auth-btn">Se connecter avec Supabase</button>
-            <span id="supabaseStatus">Non configuré</span>
-
-            <div id="supabaseProjectPicker" class="sb-picker" hidden>
-                <select id="supabaseProject"></select>
-                <button type="button" id="supabaseUseProject" class="auth-btn">Utiliser ce projet</button>
-            </div>
-
-            <details class="sb-advanced">
-                <summary>Réglages avancés</summary>
-                <label for="tableName">Nom de la table</label>
-                <input type="text" id="tableName" placeholder="anime_history">
-                <label for="supabaseUrl">URL Supabase (saisie manuelle)</label>
-                <input type="text" id="supabaseUrl" placeholder="https://xxxx.supabase.co">
-                <label for="supabaseKey">Clé publique (anon)</label>
-                <input type="password" id="supabaseKey" autocomplete="off">
-            </details>
-        </div>
-              
-        <label for="spinnerDuration">Date Sync delay (seconds)</label>
-        
-        <div class="al-pill-wrapper">
-            <input type="number" class="al-pill-input" id="spinnerDuration" min="1" value="3">
-            <div class="al-arrows-spin">
-                <button type="button" class="al-arrow-btn" data-target="spinnerDuration" data-dir="up">▲</button>
-                <button type="button" class="al-arrow-btn" data-target="spinnerDuration" data-dir="down">▼</button>
-            </div>
+    <main>
+        <!-- Visible tant que les listes AniList ne sont pas chargées -->
+        <div id="listsNotice" class="notice" hidden>
+            <p id="listsNoticeText"></p>
+            <button type="button" id="listsNoticeBtn" class="btn btn-small"></button>
         </div>
 
-        <label for="isExpandedByDefault">Quick Editor ouvert par défaut</label>
-        <input type="checkbox" id="isExpandedByDefault">
+        <!-- LISTES -->
+        <div id="panel-lists" class="panel" role="tabpanel" aria-labelledby="tab-lists" hidden>
+            <section>
+                <h2>Couleurs des listes</h2>
+                <p class="hint">Sur ta page de listes, les anime de ces listes ressortent dans la couleur choisie.</p>
+                <div id="colorLists"></div>
+                <select id="addColorList" class="picker" aria-label="Ajouter une liste colorée"></select>
+            </section>
 
-        <label>Configuration des Listes</label>
-        <div id="listsContainer"></div>
-        <button type="button" id="addList" class="add-btn">➕ Ajouter une liste</button>
-        
-        <button type="button" id="saveAnilist" class="save-btn">Sauvegarder</button>
-        <div id="status"></div>
-    </div>
+            <section>
+                <h2>Fiches anime et manga</h2>
+                <label class="row">
+                    <span>Ouvrir l'éditeur rapide par défaut</span>
+                    <input type="checkbox" role="switch" class="switch" id="isExpandedByDefault">
+                </label>
+            </section>
+        </div>
 
-    <!-- MENU MALSYNC -->
-    <div id="view-malsync" class="menu-view">
-        <button class="back-btn" data-target="view-main">← Retour</button>
-        <h3>MalSync Auto</h3>
-        
-        <div class="ms-row"><label><input type="checkbox" id="start"> Start Watching</label></div>
-        <div class="ms-row"><label><input type="checkbox" id="finish"> Finish Watching</label></div>
-        <div class="ms-row"><label><input type="checkbox" id="rewatch_start"> Start Rewatching</label></div>
-        <div class="ms-row"><label><input type="checkbox" id="rewatch_finish"> Finish Rewatching</label></div>
-        <hr>
-        <div class="ms-row">
-            <span>Note auto (Finish)</span>
-            <div class="ms-pill-wrapper">
-                <input type="number" class="ms-pill-input" id="score" min="1" max="10">
-                <span class="ms-pill-label">/10</span>
-                <div class="ms-arrows-spin">
-                    <button type="button" class="ms-arrow-btn" data-target="score" data-dir="up">▲</button>
-                    <button type="button" class="ms-arrow-btn" data-target="score" data-dir="down">▼</button>
+        <!-- NOTIFICATIONS -->
+        <div id="panel-notifs" class="panel" role="tabpanel" aria-labelledby="tab-notifs" hidden>
+            <section>
+                <h2>Listes surveillées</h2>
+                <label class="row" for="notifList">
+                    <span>Fin de diffusion</span>
+                    <select id="notifList"></select>
+                </label>
+                <label class="row" for="crVfList">
+                    <span>Nouveaux épisodes en VF<small>Crunchyroll et ADN</small></span>
+                    <select id="crVfList"></select>
+                </label>
+            </section>
+
+            <section>
+                <h2>Transferts entre listes</h2>
+                <p class="hint">Quand un anime est dans toutes les listes à quitter et que la condition est remplie, sa notification propose de le déplacer.</p>
+                <div id="transferRules"></div>
+                <button type="button" id="addTransferRule" class="btn btn-ghost">Ajouter une règle</button>
+            </section>
+        </div>
+
+        <!-- LECTURE -->
+        <div id="panel-watch" class="panel" role="tabpanel" aria-labelledby="tab-watch" hidden>
+            <section>
+                <h2>Validation automatique de MAL-Sync</h2>
+                <p class="hint">Répond « oui » à ta place aux pop-ups de MAL-Sync.</p>
+                <label class="row">
+                    <span>Commencer un anime</span>
+                    <input type="checkbox" role="switch" class="switch" id="start">
+                </label>
+                <label class="row">
+                    <span>Terminer un anime</span>
+                    <input type="checkbox" role="switch" class="switch" id="finish">
+                </label>
+                <div class="row row-sub" id="scoreRow">
+                    <label for="score">Note attribuée, sur 10</label>
+                    <div class="stepper">
+                        <button type="button" data-step="-1" aria-label="Diminuer la note">−</button>
+                        <input type="number" id="score" min="1" max="10">
+                        <button type="button" data-step="1" aria-label="Augmenter la note">+</button>
+                    </div>
                 </div>
-            </div>
-        </div>
-        <div class="ms-row">
-            <span>Délai avant clic</span>
-            <div class="ms-pill-wrapper">
-                <input type="number" class="ms-pill-input" id="delay" min="0">
-                <span class="ms-pill-label">sec</span>
-                <div class="ms-arrows-spin">
-                    <button type="button" class="ms-arrow-btn" data-target="delay" data-dir="up">▲</button>
-                    <button type="button" class="ms-arrow-btn" data-target="delay" data-dir="down">▼</button>
+                <label class="row">
+                    <span>Commencer un revisionnage</span>
+                    <input type="checkbox" role="switch" class="switch" id="rewatch_start">
+                </label>
+                <label class="row">
+                    <span>Terminer un revisionnage</span>
+                    <input type="checkbox" role="switch" class="switch" id="rewatch_finish">
+                </label>
+                <div class="row">
+                    <label for="delay">Attente avant de valider, en secondes</label>
+                    <div class="stepper">
+                        <button type="button" data-step="-1" aria-label="Diminuer l'attente">−</button>
+                        <input type="number" id="delay" min="0">
+                        <button type="button" data-step="1" aria-label="Augmenter l'attente">+</button>
+                    </div>
                 </div>
-            </div>
+            </section>
+
+            <section>
+                <h2>Dates de visionnage</h2>
+                <p class="hint">À la fin d'un épisode, un compte à rebours précède l'enregistrement de la date dans Supabase.</p>
+                <p id="supabaseNeeded" class="hint hint-warn" hidden>Inactif : connecte Supabase dans l'onglet Comptes.</p>
+                <div class="row">
+                    <label for="spinnerDuration">Compte à rebours, en secondes</label>
+                    <div class="stepper">
+                        <button type="button" data-step="-1" aria-label="Diminuer le compte à rebours">−</button>
+                        <input type="number" id="spinnerDuration" min="1">
+                        <button type="button" data-step="1" aria-label="Augmenter le compte à rebours">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="field-label">Retirer ensuite l'anime terminé de ces listes</span>
+                    <div id="removeLists" class="chips"></div>
+                </div>
+            </section>
         </div>
+
+        <!-- COMPTES -->
+        <div id="panel-accounts" class="panel" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+            <section>
+                <div class="account">
+                    <div>
+                        <h2>AniList</h2>
+                        <p id="anilistStatus" class="state" role="status"></p>
+                    </div>
+                    <button type="button" id="anilistAuthBtn" class="btn"></button>
+                </div>
+                <p class="hint">Donne accès à tes listes, à l'éditeur rapide et aux transferts.</p>
+                <div id="usernameField" class="field">
+                    <label for="anilistUsername">Ou indique seulement ton pseudo</label>
+                    <input type="text" id="anilistUsername" autocomplete="off" spellcheck="false">
+                </div>
+            </section>
+
+            <section>
+                <div class="account">
+                    <div>
+                        <h2>Supabase</h2>
+                        <p id="supabaseStatus" class="state" role="status"></p>
+                    </div>
+                    <button type="button" id="supabaseAuthBtn" class="btn"></button>
+                </div>
+                <p class="hint">Conserve la date à laquelle tu as terminé chaque anime. Facultatif.</p>
+
+                <div id="supabaseProjectPicker" class="field" hidden>
+                    <label for="supabaseProject">Projet à utiliser</label>
+                    <div class="inline">
+                        <select id="supabaseProject"></select>
+                        <button type="button" id="supabaseUseProject" class="btn">Utiliser</button>
+                    </div>
+                </div>
+
+                <details>
+                    <summary>Réglages avancés</summary>
+                    <div class="field">
+                        <label for="tableName">Nom de la table</label>
+                        <input type="text" id="tableName" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="field">
+                        <label for="supabaseUrl">URL du projet</label>
+                        <input type="text" id="supabaseUrl" placeholder="https://xxxx.supabase.co" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="field">
+                        <label for="supabaseKey">Clé publique (anon)</label>
+                        <input type="password" id="supabaseKey" autocomplete="off">
+                    </div>
+                </details>
+            </section>
+        </div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite">
+        <span id="toastText"></span>
+        <button type="button" id="toastUndo" hidden>Annuler</button>
     </div>
 
     <script src="../scripts/common/config.js"></script>
+    <script src="../scripts/common/utils.js"></script>
     <script src="../scripts/common/network.js"></script>
     <script src="../scripts/api/anilistApi.js"></script>
     <script src="../scripts/api/supabaseManagement.js"></script>

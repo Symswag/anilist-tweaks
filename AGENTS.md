@@ -65,7 +65,7 @@ Les handlers du routeur sont appelés à chaque mutation du DOM (avec debounce) 
 
 ## Configuration
 
-Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup. Le popup charge `config.js`, `network.js` et `anilistApi.js` pour partager ces valeurs. `listsConfig` et `transferRules` sont stockés en JSON sérialisé, le premier pour rester compatible avec les anciennes versions.
+Toute nouvelle option se déclare dans `AT.config.DEFAULTS` (`scripts/common/config.js`), puis s'ajoute au popup, dans l'onglet qui lui correspond (Listes, Notifications, Lecture, Comptes). Le popup charge `config.js`, `utils.js`, `network.js` et `anilistApi.js` pour partager ces valeurs. Il n'a pas de bouton « Sauvegarder » : chaque réglage s'enregistre seul dès qu'il change, avec `save({ clé: valeur })`. `listsConfig` et `transferRules` sont stockés en JSON sérialisé, le premier pour rester compatible avec les anciennes versions.
 
 ## Vérifier un changement
 

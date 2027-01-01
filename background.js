@@ -16,7 +16,7 @@ importScripts(
 );
 
 /**
- * La 7.15.1 ajoute une règle de transfert par défaut (« Waiting VF » seule). Le popup enregistre
+ * La 7.15.1 ajoute une règle de transfert par défaut (« Waiting VF » seule). Le popup enregistrait
  * toutes ses options à la fois : celles de la 7.15.0, si elles n'ont pas été modifiées, la masqueraient.
  */
 chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
