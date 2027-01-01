@@ -62,7 +62,8 @@
 
     const STUDIO_COLOR = '#ffa726';
     const TAG_COLOR = '#7e8ce0';
-    const MAX_TAGS = 5;
+    const SPOILER_TAG_COLOR = '#e57373';
+    const MAX_TAGS = 5; // Tags affichés avant de déplier la liste
 
     /** Badge coloré : la couleur de fond est dérivée de --c via color-mix (cf. anilist.css). */
     function badge(color, iconPath, text, tag = 'div', attrs = {}) {
@@ -146,19 +147,64 @@
         return studios.map(({ id, name }) => linkBadge(STUDIO_COLOR, ICONS.studio, name, `/studio/${id}`));
     }
 
-    /** Tags les plus pertinents, sans ceux qu'AniList signale comme spoilers. */
-    function buildTagBadges(tags) {
-        return tags
-            .filter(tag => !tag.isMediaSpoiler && !tag.isGeneralSpoiler)
-            .sort((a, b) => b.rank - a.rank)
-            .slice(0, MAX_TAGS)
-            .map(({ name, rank }) => linkBadge(TAG_COLOR, ICONS.tag, name, searchUrl(name), { title: `Pertinence : ${rank} %` }));
+    // Affichage des tags choisi pour la dernière fiche, conservé quand le bloc est reconstruit
+    let tagsView = { mediaId: null, expanded: false, spoilers: false };
+
+    /**
+     * Liste des tags : les plus pertinents d'abord, puis tous les autres à la demande.
+     * Ceux qu'AniList signale comme spoilers demandent un clic de plus.
+     */
+    function buildTagList(tags, mediaId) {
+        if (tagsView.mediaId !== mediaId) tagsView = { mediaId, expanded: false, spoilers: false };
+
+        const isSpoiler = tag => tag.isMediaSpoiler || tag.isGeneralSpoiler;
+        const sorted = [...tags].sort((a, b) => b.rank - a.rank);
+        const regular = sorted.filter(tag => !isSpoiler(tag));
+        const spoilers = sorted.filter(isSpoiler);
+        const list = el('div', { className: 'at-badge-list' });
+
+        const tagBadge = color => ({ name, rank }) =>
+            linkBadge(color, ICONS.tag, name, searchUrl(name), { title: `Pertinence : ${rank} %` });
+
+        const toggle = (text, changes) => el('button', {
+            className: 'at-badge-toggle',
+            text,
+            attrs: { type: 'button' },
+            on: {
+                click: () => {
+                    Object.assign(tagsView, changes);
+                    render();
+                    // Le bouton cliqué a été remplacé : le focus clavier passe au suivant
+                    list.querySelector('.at-badge-toggle')?.focus({ preventScroll: true });
+                }
+            }
+        });
+
+        function render() {
+            const { expanded, spoilers: showSpoilers } = tagsView;
+            const hiddenCount = expanded ? 0 : Math.max(0, regular.length - MAX_TAGS);
+            const items = regular.slice(0, expanded ? undefined : MAX_TAGS).map(tagBadge(TAG_COLOR));
+
+            if (showSpoilers) items.push(...spoilers.map(tagBadge(SPOILER_TAG_COLOR)));
+            if (hiddenCount) {
+                items.push(toggle(`+ ${plural(hiddenCount, 'tag')}`, { expanded: true }));
+            } else if (spoilers.length && !showSpoilers) {
+                items.push(toggle(`+ ${plural(spoilers.length, 'spoiler')}`, { expanded: true, spoilers: true }));
+            }
+            if (expanded) items.push(toggle('Réduire', { expanded: false, spoilers: false }));
+
+            list.replaceChildren(...items);
+        }
+
+        render();
+        return list;
     }
 
-    function section(title, badges) {
+    /** content : tableau de badges, ou liste déjà construite. */
+    function section(title, content) {
         return el('div', { className: 'at-details-section' },
             el('h2', { className: 'at-details-title', text: title }),
-            el('div', { className: 'at-badge-list' }, badges)
+            Array.isArray(content) ? el('div', { className: 'at-badge-list' }, content) : content
         );
     }
 
@@ -219,12 +265,12 @@
                     );
                     const sections = [
                         ['Studios', buildStudioBadges(media.studios?.nodes || [])],
-                        ['Genres', buildGenreBadges(media.genres || [])],
-                        ['Tags', buildTagBadges(media.tags || [])]
+                        ['Genres', buildGenreBadges(media.genres || [])]
                     ];
                     sections.forEach(([title, badges]) => {
                         if (badges.length) wrapper.append(section(title, badges));
                     });
+                    if (media.tags?.length) wrapper.append(section('Tags', buildTagList(media.tags, mediaId)));
                     return wrapper;
                 },
                 insert: placeDetails

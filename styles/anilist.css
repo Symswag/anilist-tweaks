@@ -494,7 +494,24 @@ span.release-status.custom-list-dot {
 /* Comble l'espace laissé sous le badge soulevé, pour ne pas perdre le survol sur son bord bas */
 .at-badge.is-link:hover::after { content: ''; position: absolute; inset: 100% 0 auto; height: 2px; }
 
+/* Boutons qui déplient / replient la liste des tags */
+.at-badge-toggle {
+    padding: 7px 15px;
+    border: 1px dashed rgba(var(--color-text), 0.35);
+    border-radius: 6px;
+    background: none;
+    color: rgb(var(--color-text));
+    font: inherit; font-size: 1.3rem; font-weight: 600; line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+.at-badge-toggle:is(:hover, :focus-visible) {
+    border-color: rgba(var(--color-text), 0.7);
+    background-color: rgba(var(--color-text), 0.08);
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .at-badge-toggle,
     .at-badge,
     .at-badge:is(:hover, :focus-visible),
     .at-badge-icon { transition: none; }
