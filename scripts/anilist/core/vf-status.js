@@ -26,10 +26,11 @@
 
     /* ---------- Identifiants par plateforme ---------- */
 
-    function crunchyrollIds(media) {
+    /** `caches` : résultat de readCaches(), nécessaire pour les anciens liens sans identifiant. */
+    function crunchyrollIds(media, caches) {
         if (!AT.crunchyrollApi) return [];
         return [...new Set((media.externalLinks || [])
-            .map(link => AT.crunchyrollApi.seriesIdFromUrl(link.url))
+            .map(link => AT.crunchyrollApi.seriesIdFromUrl(link.url, caches.crunchyrollSlugs))
             .filter(Boolean))];
     }
 
@@ -52,10 +53,11 @@
     /* ---------- Caches ---------- */
 
     async function readCaches() {
-        const keys = ['crSeriesVf', 'adnVf', 'netflixVf'];
+        const keys = ['crSeriesVf', 'crCalendar', 'adnVf', 'netflixVf'];
         const data = await chrome.storage.local.get(keys);
         return {
             crunchyroll: data.crSeriesVf?.series || {},
+            crunchyrollSlugs: data.crCalendar?.slugs || {},
             adn: data.adnVf?.media || {},
             netflix: data.netflixVf?.titles || {}
         };
@@ -84,7 +86,7 @@
 
         medias.forEach(media => {
             if (!options.adnOnly) {
-                crunchyrollIds(media).forEach(id => {
+                crunchyrollIds(media, caches).forEach(id => {
                     if ((force || AT.crunchyrollApi.isSeriesStale(caches.crunchyroll[id])) && due(`cr:${id}`)) message.crunchyroll.push(id);
                 });
                 netflixIds(media).forEach(id => {
@@ -161,7 +163,7 @@
     /* ---------- État par plateforme ---------- */
 
     function crunchyrollStatus(media, caches) {
-        return crunchyrollIds(media).map(id => {
+        return crunchyrollIds(media, caches).map(id => {
             const info = caches.crunchyroll[id];
             const url = `https://www.crunchyroll.com/fr/series/${id}`;
             if (!info || !Array.isArray(info.seasons)) return { platform: 'crunchyroll', url, state: 'pending' };

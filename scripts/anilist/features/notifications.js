@@ -204,7 +204,7 @@
         return since ? `${what} · ${formatAgo(since)}` : what;
     }
 
-    function crunchyrollReleaseNotifications(list, releases) {
+    function crunchyrollReleaseNotifications(list, releases, caches) {
         // Série Crunchyroll -> épisodes VF (du plus récent au plus ancien)
         const releasesBySeries = new Map();
         releases.forEach(release => {
@@ -216,7 +216,7 @@
         // Série Crunchyroll -> entrées de la liste surveillée
         const entriesBySeries = new Map();
         list.entries.forEach(entry => {
-            AT.vfStatus.crunchyrollIds(entry.media).forEach(seriesId => {
+            AT.vfStatus.crunchyrollIds(entry.media, caches).forEach(seriesId => {
                 if (!releasesBySeries.has(seriesId)) return;
                 if (!entriesBySeries.has(seriesId)) entriesBySeries.set(seriesId, []);
                 entriesBySeries.get(seriesId).push(entry);
@@ -702,7 +702,7 @@
                     if (vfList) {
                         const releases = AT.crunchyrollApi ? await getCrunchyrollReleases() : null;
                         if (releases) {
-                            notifs.push(...crunchyrollReleaseNotifications(vfList, releases));
+                            notifs.push(...crunchyrollReleaseNotifications(vfList, releases, caches));
                         } else {
                             // Calendrier pas encore chargé : on conserve l'état des sorties Crunchyroll existantes
                             const state = readState();

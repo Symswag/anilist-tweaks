@@ -93,12 +93,18 @@
         };
     }
 
-    /** Épisodes VF sortis pendant les `days` derniers jours. */
-    async function fetchFrenchReleases(days = WINDOW_DAYS) {
+    /**
+     * Calendrier des `days` derniers jours :
+     * - releases : épisodes sortis en VF
+     * - slugs : { [nom dans l'URL]: seriesId } de toutes les séries du calendrier,
+     *   pour reconnaître les anciens liens sans identifiant (cf. seriesIdFromUrl)
+     */
+    async function fetchCalendar(days = WINDOW_DAYS) {
         const accessToken = await getToken();
         const toDate = Date.now();
         const fromDate = toDate - days * DAY_MS;
         const releases = [];
+        const slugs = {};
         let fetched = 0;
 
         for (let page = 0; page < MAX_PAGES; page++) {
@@ -122,6 +128,8 @@
             const items = data.data || [];
             fetched += items.length;
             items.forEach(item => {
+                const { series_slug_title: slug, series_id: seriesId } = item.episode_metadata || {};
+                if (slug && seriesId) slugs[slug.toLowerCase()] = seriesId;
                 const release = toRelease(item);
                 if (release) releases.push(release);
             });
@@ -129,7 +137,7 @@
         }
 
         // Dédoublonnage (un même épisode peut apparaître sur deux pages)
-        return [...new Map(releases.map(release => [release.id, release])).values()];
+        return { releases: [...new Map(releases.map(release => [release.id, release])).values()], slugs };
     }
 
     /* ---------- Cache partagé (chrome.storage.local) ---------- */
@@ -140,7 +148,8 @@
     }
 
     function isStale(cache) {
-        return !cache || Date.now() - (cache.fetchedAt || 0) > MAX_AGE_MS;
+        // Ancien format (sans les noms d'URL des séries) : à recharger
+        return !cache || !cache.slugs || Date.now() - (cache.fetchedAt || 0) > MAX_AGE_MS;
     }
 
     /**
@@ -152,8 +161,9 @@
             const cache = await readCache();
             if (!force && !isStale(cache)) return cache;
             try {
-                const releases = await fetchFrenchReleases();
-                const fresh = { fetchedAt: Date.now(), releases, error: null };
+                const { releases, slugs } = await fetchCalendar();
+                // Les noms déjà connus sont gardés : une série quitte le calendrier, pas son lien AniList
+                const fresh = { fetchedAt: Date.now(), releases, slugs: { ...cache?.slugs, ...slugs }, error: null };
                 await chrome.storage.local.set({ [STORAGE_KEY]: fresh });
                 return fresh;
             } catch (err) {
@@ -161,6 +171,7 @@
                 const failed = {
                     fetchedAt: Date.now() - MAX_AGE_MS + 15 * 60 * 1000,
                     releases: cache?.releases || [],
+                    slugs: cache?.slugs || {},
                     error: String(err.message || err)
                 };
                 await chrome.storage.local.set({ [STORAGE_KEY]: failed });
@@ -267,16 +278,24 @@
         return cache;
     }
 
-    /** Extrait l'ID de série d'une URL Crunchyroll ("/series/GRE50KV36/..."). */
-    function seriesIdFromUrl(url) {
+    /**
+     * ID de série d'une URL Crunchyroll ("/series/GRE50KV36/...").
+     * AniList garde aussi d'anciens liens sans identifiant ("/aoashi"), retrouvés grâce
+     * aux `slugs` du calendrier. Un lien plus long ("/aoashi/episode-1-...") désigne un
+     * épisode, pas la série : il est ignoré.
+     */
+    function seriesIdFromUrl(url, slugs = {}) {
         const match = String(url || '').match(/crunchyroll\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?series\/(G[A-Z0-9]+)/i);
-        return match ? match[1].toUpperCase() : null;
+        if (match) return match[1].toUpperCase();
+        const legacy = String(url || '').match(/crunchyroll\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?([a-z0-9-]+)\/?(?:[?#].*)?$/i);
+        const slug = legacy?.[1].toLowerCase();
+        return slug && Object.hasOwn(slugs, slug) ? slugs[slug] : null;
     }
 
     AT.crunchyrollApi = {
         STORAGE_KEY,
         WINDOW_DAYS,
-        fetchFrenchReleases,
+        fetchCalendar,
         readCache,
         isStale,
         refresh,
